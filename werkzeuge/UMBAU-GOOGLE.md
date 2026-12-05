@@ -30,3 +30,11 @@ Marktpreis/Stk, Marktwert (Formel), Bundle-Check (Formel), eBay-Status, Notiz, B
 Details, Kartencode, Cardmarket-Pfad, Sprach-ID
 Sealed: ID, Produkt, Kategorie, Sprache, Anzahl, EK/Stk, Marktpreis/Stk, Marktwert (Formel), EK gesamt (Formel),
 eBay-Status, Notiz, Cardmarket-Pfad, Sprach-ID
+
+## Nachtrag 05.12. (21:15)
+- [x] Teilmengen rausnehmen (App v22, Script v17: Aktion `artikelTeilen`)
+- [x] Preis-Update zweimal pro Woche: Sonntag 19:14 und Donnerstag 0:00 (geplante Aufgaben, laufen über Lukas' Chrome)
+- [ ] Cardmarket-Pfade für ALLE Zeilen der Masterliste eintragen (Gewerblich Karten zuerst, dann Privat Karten/Sealed ohne Pfad)
+      und für Einkaufs-Artikel (Reiter „Bestand“) Marktwert pflegen. Vorgehen: in Lukas' Chrome Cardmarket-Suche je Karte
+      (Set + Nummer + Sprache), Pfad = Teil nach /Products/Singles/ bzw. /Products/, Sprach-ID (1 EN, 3 DE, 6 CN, 7 JP, 10 KR),
+      in Blöcken von ~25 Zeilen mit api('bestandMehrere') schreiben ('Cardmarket-Pfad', 'Sprach-ID'). Fortschritt hier notieren.
