@@ -13,24 +13,21 @@ auf sein Okay. Bei Unsicherheit sowieso nachfragen. (Ausnahme: geplante Aufgaben
   `api()` (Apps-Script-URL + Token aus dem Einrichtungs-Link) gelesen/geschrieben. Das Apps-Script liegt NICHT in diesem Repo.
 - Sammlung (privat), Sealed-Langzeitbestand, 151C (gewerblich) und EX-Karten kommen aus `data/sammlung.enc`.
 
-## Sammlung / Bestandslisten – eine Quelle, ein Ablauf
-- Hauptliste: Claude-Tabelle „Bestandsliste TCG“ (https://claude.ai/artifact/QtzuWo41koq4KZ5Cvo8xvv).
-- Excel-Kopie auf dem Laptop: `C:\Users\HP\Desktop\TCG\Bestandslisten\Bestandsliste TCG.xlsx` – Lukas darf dort ändern.
-- EX-Karten (gewerblich): `C:\Users\HP\Desktop\TCG\Bestandslisten\Bestandsliste-Karten.xlsx`, Blatt „Bestand“.
-- Abgleich (Drei-Wege, Tabelle gewinnt bei Konflikt): **`werkzeuge/ABGLEICH.md`** + `werkzeuge/abgleich.py`.
-  Täglich 12:00 (Wiederholung bis 22 Uhr alle 2 h, falls der Laptop aus war), vor/nach jedem Preis-Update und auf Zuruf.
-- `data/sammlung.enc` wird NUR vom Abgleich geschrieben (Format v2: ECDH P-256 + AES-GCM mit `data/oeffentlich.jwk`;
-  der private Schlüssel liegt mit dem Token verschlüsselt in `data/schluessel.enc`). Unverschlüsselte Daten nie committen.
-- Nicht mehr benutzen: `werkzeuge/sammlung-hochladen.ps1` / `sammlung-auto.ps1` und die Windows-Aufgabe
-  „Reselling-Buch Sammlung hochladen“ (deaktiviert). Sie bleiben nur für den Notfall im Repo.
-- Änderungen an Sammlungs-Einträgen aus der App gehen als vorausgefüllte Claude-Nachricht
-  („Reselling-Buch – Bestand ändern: …“) – Ablauf siehe ABGLEICH.md, Abschnitt „Änderung auf Zuruf“.
+## Bestand – EINE Masterliste in der Google-Tabelle (seit 05.12.2026)
+- Alles Wichtige: **`werkzeuge/MASTERLISTE.md`** (Reiter, IDs, API `bestandListe`/`bestandAendern`/`bestandMehrere`, wie Claude
+  über Lukas' Chrome und die App-Funktion `api()` liest/schreibt, Karten erfassen, Preis-Update).
+- Die App (ab v21) liest die Masterliste direkt und speichert Ändern/Löschen/Hinzufügen direkt.
+- Abgeschaltet/veraltet: werkzeuge/ABGLEICH.md, abgleich.py, verschluesseln.py, sammlung-hochladen.ps1, data/sammlung.enc
+  (nur noch Rückfall, falls die API die Aktion nicht kennt), die Claude-Tabelle „Bestandsliste TCG“ und die Excel-Listen
+  auf dem Laptop (werden ins _Archiv verschoben).
+- Apps Script: Projekt „Verkaufsübersicht“, Bestand-Code am Ende von Buchhaltung.gs (Kopie: werkzeuge/apps-script/Bestand.gs).
+  Nach Änderungen: Bereitstellung BEARBEITEN → neue Version (gleiche URL).
 
 ## Ordner TCG auf dem Laptop (`C:\Users\HP\Desktop\TCG`)
-- `Bestandslisten\` – die beiden Excel-Listen + `Sicherungen\`
+- `Bestandslisten\` – nur noch Sicherungen; die Liste selbst ist die Google-Tabelle (Verknüpfung im Ordner)
 - `Pokemon\`, `Naruto\`, `Yu-Gi-Oh\` – Bilder/Material nach TCG
 - `Notizen\` – z. B. Bezugsquellen-Masterliste
-- `_System\` – stand.json, sammlung.json (nicht von Hand ändern)
+- `_System\` – Altdaten des früheren Abgleichs (nicht mehr benutzt)
 - `_Archiv\` – Altes, nichts wird gelöscht
 - Nie Dateien löschen. Aufräumen = in `_Archiv\` verschieben.
 

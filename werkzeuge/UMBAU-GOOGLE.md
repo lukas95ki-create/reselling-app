@@ -18,7 +18,7 @@ Code-Änderungen am Apps Script: im Editor (Monaco-Modelle), speichern, dann Ber
         im Apps-Script-Editor per JS von raw.githubusercontent.com laden, entschlüsseln, `bestandEinrichten(daten)` ausführen.
         Danach data/import-einmalig.enc aus dem Repo entfernen. Ist der Schlüssel weg: Masterliste neu bauen und neu verschlüsseln.
 - [x] 3. Apps Script (Bestand.gs am Ende von Buchhaltung.gs, Fälle in api_): Aktionen `bestandListe` (lesen), `bestandZeile` (ändern/neu/löschen per ID), `bestandMehrere` (viele Zeilen)
-- [ ] 4. Neue Version bereitstellen (gleiche URL), mit App-Token testen
+- [x] 4. (Version 16, App-Test im Chrome: privat 11.278,50 €, 399/1/50/36 Zeilen) Neue Version bereitstellen (gleiche URL), mit App-Token testen
 - [x] 5. App v21: Sammlung/EX aus der API statt data/sammlung.enc; Ändern/Löschen/Hinzufügen direkt speichern (statt Claude-Link)
 - [ ] 6. Alte Wege abschalten: geplante Aufgabe „TCG-Abgleich“ pausieren, Preis-Update-Aufgabe auf Google-Tabelle umstellen,
         Excel-Listen auf dem Laptop ins _Archiv, Verknüpfung zur Google-Tabelle auf den Desktop, CLAUDE.md/ABGLEICH.md/Skills anpassen

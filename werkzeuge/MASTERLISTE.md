@@ -1,0 +1,39 @@
+# Masterliste (seit 05.12.2026) – so arbeiten Claude und die App damit
+
+**Eine Liste:** Lukas' Google-Tabelle „Verkaufsübersicht“
+(https://docs.google.com/spreadsheets/d/1KyVQOWu0BCXYFRbLANYOz2Inuw-FLKVzBUUpGycczIQ/edit), Reiter
+`Bestand-Übersicht`, `Gewerblich Karten`, `Gewerblich Sealed`, `Privat Karten`, `Privat Sealed`, `Bestand-Verlauf`.
+Keine Excel-Kopien, kein Abgleich mehr. (Der frühere Abgleich – ABGLEICH.md – ist abgeschaltet.)
+
+- Gewerblich = alles, was über eBay/Cardmarket verkauft wird (EX-Karten, 151C, neu erfasste Verkaufskarten).
+- Privat = Sammlung und Sealed-Langzeitbestand. Lukas sagt bei jeder Runde, was es ist.
+- Jede Zeile hat eine feste ID (GK-/GS-/PK-/PS-0001 …). Formel-Spalten (Marktwert, Bundle-Check, EK gesamt) nie von Hand schreiben.
+- Gewerbliche Ware aus Einkäufen mit Rechnung steht weiter im Reiter `Bestand` (Buchhaltung, Artikel-ID A-…) – das ist NICHT die Masterliste.
+
+## Schnittstelle (Apps Script, Datei Buchhaltung.gs, Code-Kopie: werkzeuge/apps-script/Bestand.gs)
+- `bestandListe` → `{blaetter:{Name:{spalten,zeilen,bereich,art}}, verlauf, stand}`
+- `bestandAendern` → eine Änderung; `bestandMehrere` → `{aenderungen:[…]}`. Eine Änderung ist
+  `{blatt, id, felder:{Spalte:Wert}}` | `{blatt, neu:{Spalte:Wert}}` | `{blatt, id, loeschen:true}` | `{blatt, id, verschiebenNach, felder}`.
+  Spaltennamen genau wie im Kopf der Reiter. `bestandMehrere` schreibt danach die Tageszeile im Verlauf.
+- Änderungen am Script: im Apps-Script-Editor speichern, dann **Bereitstellen → Bereitstellungen verwalten → Bearbeiten →
+  Neue Version** (gleiche Web-App-URL!). Formeln im Script mit `;` (deutsches Gebietsschema).
+
+## Wie Claude (Chat) arbeitet – über Lukas' Chrome
+Die Cloud erreicht Google nicht. Claude öffnet in Lukas' Chrome die App https://lukas95ki-create.github.io/reselling-app/
+(dort ist der App-Zugang eingerichtet) und ruft im Tab per javascript_tool die App-Funktion `api(aktion, daten)` auf:
+- lesen: `(await api('bestandListe')).daten`
+- schreiben: `await api('bestandMehrere', {aenderungen:[…]})`, danach `SAM.status='leer'; samLaden()`.
+Den Token nie auslesen oder ausgeben. Aus javascript_tool nur kurze Zusammenfassungen zurückgeben.
+
+### Karten erfassen (Lukas liest vor)
+1. Zuerst sagen, wie verstanden (Bereich, Blatt), auf Okay warten.
+2. Pro Karte eine `neu`-Änderung (Karte, Set, Set-Code, Nummer, Sprache, Zustand, Seltenheit, Anzahl, Box, EK/Stk, Erfasst am).
+   Gleiche Karte in derselben Box schon da → Anzahl erhöhen statt neue Zeile.
+3. Marktpreis nach Lukas' Methode ermitteln (Cardmarket, private DE-Verkäufer, passende Sprache, min. NM, Median der 5 günstigsten;
+   sonst eBay verkaufte Angebote), `Marktpreis/Stk` + `Preis-Stand` setzen.
+4. Bild im Kartenbild-Finder (Repo kartenbild-finder) suchen; fehlt es, ergänzen; Link in `Bild (Link)`.
+5. Am Ende: Anzahl erfasster Karten, neuer Wert gewerblich/privat.
+
+### Preis-Update (wöchentlich / „Preise checken“)
+Liste lesen, für jede Zeile mit Cardmarket-Pfad (nicht „manuell“) den Preis holen, alle Änderungen mit EINEM `bestandMehrere`
+schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung zum letzten Verlauf, 3 größte Bewegungen.

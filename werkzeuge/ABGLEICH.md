@@ -1,3 +1,11 @@
+# ⛔ ABGESCHALTET seit 05.12.2026
+
+Die Bestandslisten sind jetzt EINE Masterliste in der Google-Tabelle – siehe **werkzeuge/MASTERLISTE.md**.
+Ein Abgleich ist nicht mehr nötig. **Wer diese Datei im Rahmen einer geplanten Aufgabe liest: sofort beenden, nichts
+schreiben, keine Nachricht.** (Lukas kann die geplante Aufgabe „TCG-Abgleich“ pausieren.)
+
+Alte Anleitung nur zur Nachvollziehbarkeit:
+
 # TCG-Abgleich: Claude-Tabelle ↔ Excel (Laptop) → App
 
 Diese Anleitung ist die **einzige** Beschreibung des Abgleichs. Die geplanten Aufgaben, Chat-Claude und Claude Code
