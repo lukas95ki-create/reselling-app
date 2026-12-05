@@ -180,3 +180,44 @@ function bestandFormelnNeu() {
   });
   SpreadsheetApp.flush(); bestandVerlaufHeute_();
 }
+
+/**
+ * Einkaufs-Artikel (Reiter „Bestand“, Artikel-ID E-…) teilweise aus dem gewerblichen Bestand nehmen.
+ * d = {artikelId, anzahl, status ('Privat'), notiz}. Die Zeile wird geteilt: Original behält Menge − anzahl,
+ * eine neue Zeile (ID <alt>-T1, -T2 …) bekommt anzahl mit dem neuen Status. EK je Stück bleibt gleich.
+ * Ganze Zeile (anzahl = Rest und nichts verkauft) → nur Status/Notiz ändern.
+ */
+function artikelTeilen_(d, quelle) {
+  const b = SpreadsheetApp.getActive().getSheetByName(B_BESTAND);
+  const n = b.getLastRow() - 1;
+  const ids = b.getRange(2, 1, Math.max(1, n), 1).getValues().map(r => String(r[0]));
+  const i = ids.indexOf(String(d.artikelId));
+  if (i < 0) throw new Error('Artikel nicht gefunden: ' + d.artikelId);
+  const r = i + 2, anzahl = Number(d.anzahl) || 0;
+  const zeile = b.getRange(r, 1, 1, 16).getValues()[0];
+  const menge = Number(zeile[7]) || 0, verkauft = Number(zeile[10]) || 0, rest = menge - verkauft;
+  if (anzahl < 1 || anzahl > rest) throw new Error('Anzahl muss zwischen 1 und ' + rest + ' liegen');
+  const status = d.status || 'Privat', notiz = d.notiz || '';
+  const notizNeu = (zeile[14] ? zeile[14] + ' · ' : '') + notiz;
+  if (anzahl === menge && verkauft === 0) {
+    b.getRange(r, 13).setValue(status); if (notiz) b.getRange(r, 15).setValue(notizNeu);
+    protokoll_(quelle, 'Artikel aus Bestand', d.artikelId + ' komplett → ' + status);
+    ekAktualisieren_();
+    return { artikelId: d.artikelId, neu: null };
+  }
+  let k = 1; while (ids.indexOf(d.artikelId + '-T' + k) >= 0) k++;
+  const neuId = d.artikelId + '-T' + k, ziel = b.getLastRow() + 1;
+  b.getRange(r, 1, 1, 16).copyTo(b.getRange(ziel, 1, 1, 16));   // Formeln (z. B. EK gesamt) wandern mit
+  b.getRange(r, 8).setValue(menge - anzahl);
+  if (!b.getRange(r, 10).getFormula()) b.getRange(r, 10).setValue((menge - anzahl) * (Number(zeile[8]) || 0));
+  b.getRange(ziel, 1).setValue(neuId);
+  b.getRange(ziel, 8).setValue(anzahl);
+  if (!b.getRange(ziel, 10).getFormula()) b.getRange(ziel, 10).setValue(anzahl * (Number(zeile[8]) || 0));
+  if (!b.getRange(ziel, 11).getFormula()) b.getRange(ziel, 11).setValue(0);
+  if (!b.getRange(ziel, 12).getFormula()) b.getRange(ziel, 12).setValue(anzahl);
+  b.getRange(ziel, 13).setValue(status);
+  b.getRange(ziel, 15).setValue(notizNeu);
+  protokoll_(quelle, 'Artikel geteilt', d.artikelId + ': ' + anzahl + ' Stk → ' + neuId + ' (' + status + ')');
+  ekAktualisieren_();
+  return { artikelId: d.artikelId, neu: neuId };
+}
