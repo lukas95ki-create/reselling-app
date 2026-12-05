@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -147,7 +147,7 @@ function zeichnen() {
   const erl = erledigtListe(), pakete = zuVersenden().filter(v => !erl[v.id]).length;
   $('#navPakete').hidden = !pakete; $('#navPakete').textContent = pakete;
   ({ start: seiteStart, verkaeufe: seiteVerkaeufe, einkauf: seiteEinkauf, bestand: seiteBestand, ausgaben: seiteAusgaben,
-    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer })[S.seite]();
+    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer, sammlung: seiteSammlung })[S.seite]();
   window.scrollTo(0, 0);
 }
 
@@ -370,6 +370,7 @@ function seiteStart() {
       <div class="kachel klickbar ${versenden.length ? 'warnung' : ''}" onclick="geheZu('versand')"><div class="ic">📮</div><div class="wert">${versenden.length}</div><div class="text">Noch versenden ›</div></div>
       <div class="kachel klickbar" onclick="geheZu('bestand')"><div class="ic">📦</div><div class="wert">${eur(r2(kapital))}</div><div class="text">Einkauf · Marktwert ${eur(r2(marktwert))} ›</div></div>
       <div class="kachel klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="ic">💸</div><div class="wert">${eur(r2(gebuehren))}</div><div class="text">Gebühren ${j} ›</div></div>
+      ${samKachel()}
     </div>
     <div class="raster zwei">
       <div class="karte"><div class="karte-kopf"><h3>Umsatz pro Monat</h3><span class="leise klein">${j}</span></div>${dia.html}${budgetLegende()}</div>
@@ -1587,6 +1588,151 @@ async function etikettenDialog(dateien) {
   malen();
 }
 
+// ---------- Sammlung & Langzeit (private Sammlung + Sealed-Langzeitbestand) ----------
+// Getrennt vom Verkaufsbestand: nur lesen aus data/sammlung.json (wird wöchentlich von außen ersetzt).
+// Immer frisch laden – kein Browser- und kein Service-Worker-Cache, nichts in localStorage.
+const SAM = { status: 'leer', d: null, tab: 'sealed' };
+const SAM_SPRACHEN = ['Deutsch', 'Englisch', 'Japanisch', 'Koreanisch', 'Chinesisch'];
+const samZahl = v => (typeof v === 'number' && isFinite(v)) ? v : (v !== null && v !== '' && isFinite(Number(v)) ? Number(v) : null);
+
+function samPruefen(j) {
+  if (!j || typeof j !== 'object' || samZahl(j.gesamt) === null) throw new Error('Format ungültig');
+  const sealed = j.sealed || {}, karten = j.karten || {};
+  return {
+    stand: String(j.stand || ''), sheetUrl: /^https?:\/\//.test(j.sheet_url || '') ? j.sheet_url : '',
+    gesamt: samZahl(j.gesamt),
+    sealed: { wert: samZahl(sealed.wert), ekBekannt: samZahl(sealed.ek_bekannt), pos: Array.isArray(sealed.positionen) ? sealed.positionen : [] },
+    karten: { wert: samZahl(karten.wert), pos: Array.isArray(karten.positionen) ? karten.positionen : [] },
+    verlauf: (Array.isArray(j.verlauf) ? j.verlauf : []).filter(v => v && v.datum && samZahl(v.gesamt) !== null)
+      .map(v => ({ datum: String(v.datum), gesamt: samZahl(v.gesamt), sealed: samZahl(v.sealed), karten: samZahl(v.karten) }))
+      .sort((a, b) => a.datum.localeCompare(b.datum))
+  };
+}
+
+async function samLaden() {
+  if (SAM.status === 'laedt') return;
+  SAM.status = 'laedt';
+  try {
+    const r = await fetch('data/sammlung.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    SAM.d = samPruefen(await r.json());
+    SAM.status = 'ok';
+  } catch (e) {
+    SAM.d = null; SAM.status = 'fehler';
+  }
+  samAuffrischen();
+}
+
+function samAuffrischen() {
+  const k = document.getElementById('samKachel');
+  if (k) k.outerHTML = samKachel();
+  if (S.seite === 'sammlung' && S.d) seiteSammlung();
+}
+
+const samTagMonat = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' : ''; };
+const samDatum = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : (s || ''); };
+
+function samKachel() {
+  const d = SAM.d;
+  if (!d) {
+    const t = SAM.status === 'laedt' || SAM.status === 'leer' ? 'Lade Sammlung …' : 'Keine Daten';
+    return `<div class="kachel klickbar sam-kachel" id="samKachel" onclick="samOeffnen()"><div class="ic">💎</div><div class="wert">—</div><div class="text">${t}</div></div>`;
+  }
+  return `<div class="kachel klickbar sam-kachel" id="samKachel" onclick="samOeffnen()"><div class="ic">💎</div><div class="wert">${eur(d.gesamt)}</div>
+    <div class="text">Sammlung &amp; Sealed · Stand ${samTagMonat(d.stand)} ›</div>
+    <div class="text klein sam-unter">Sealed ${eur(d.sealed.wert)} · Karten ${eur(d.karten.wert)}</div></div>`;
+}
+
+function samOeffnen() { samLaden(); geheZu('sammlung'); }
+window.samOeffnen = samOeffnen; window.samLaden = samLaden;
+
+// Liniengraph Gesamtwert über Zeit (ab 2 Einträgen)
+function samLinie(L) {
+  const W = 420, H = 170, Lr = 50, R = 12, T = 12, B = 24, pw = W - Lr - R, ph = H - T - B;
+  const werte = L.map(v => v.gesamt);
+  let lo = Math.min(...werte), hi = Math.max(...werte);
+  if (hi === lo) { lo = lo * 0.95; hi = hi * 1.05 || 100; }
+  const pad = (hi - lo) * 0.12; lo = Math.max(0, lo - pad); hi = hi + pad;
+  const x = i => Lr + (L.length === 1 ? pw / 2 : i / (L.length - 1) * pw);
+  const y = v => T + ph - (v - lo) / (hi - lo) * ph;
+  const gitter = [lo, (lo + hi) / 2, hi].map(v => `<line class="gitter" x1="${Lr}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>
+    <text class="achse" x="${Lr - 8}" y="${y(v) + 4}" text-anchor="end">${eurKurz(v)}</text>`).join('');
+  const zeig = i => L.length <= 8 || i === 0 || i === L.length - 1 || i % Math.ceil(L.length / 6) === 0;
+  const pfad = L.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v.gesamt).toFixed(1)).join(' ');
+  const punkte = L.map((v, i) => `<circle class="sam-punkt" cx="${x(i)}" cy="${y(v.gesamt)}" r="${i === L.length - 1 ? 5 : 3.5}"><title>${samDatum(v.datum)}: ${eur(v.gesamt)}</title></circle>
+    ${zeig(i) ? `<text class="achse" x="${x(i)}" y="${H - 8}" text-anchor="middle">${samTagMonat(v.datum)}</text>` : ''}`).join('');
+  return `<div class="diagramm"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gesamtwert der Sammlung über Zeit">${gitter}
+    <path class="sam-linie" d="${pfad}"/>${punkte}</svg></div>`;
+}
+
+function samZeileSealed(p) {
+  const anz = samZahl(p.anzahl) || 0, preis = samZahl(p.preis_stk), wert = samZahl(p.wert);
+  return `<div class="eintrag ohne-av">
+    <div class="haupt">${esc(p.produkt)}</div>
+    <div class="rechts">${wert !== null ? eur(wert) : '<span class="chip gelb">kein Preis</span>'}</div>
+    <div class="unter"><span>${esc(p.kategorie || '')}</span><span>${anz} ×</span>${preis !== null ? `<span>${eur(preis)}/Stk</span>` : '<span class="chip gelb">kein Preis</span>'}</div></div>`;
+}
+
+function samZeileKarte(p) {
+  const anz = samZahl(p.anzahl) || 0, preis = samZahl(p.preis_stk), wert = samZahl(p.wert);
+  return `<div class="eintrag ohne-av">
+    <div class="haupt">${esc(p.karte)}</div>
+    <div class="rechts">${preis === null || wert === null ? '<span class="chip gelb">kein Preis</span>' : eur(wert)}</div>
+    <div class="unter"><span>${esc(p.set || '')}</span>${p.nummer ? `<span>#${esc(p.nummer)}</span>` : ''}${p.sprache ? `<span class="chip">${esc(p.sprache)}</span>` : ''}
+      <span>${anz} ×</span>${preis !== null && anz > 1 ? `<span>${eur(preis)}/Stk</span>` : ''}</div></div>`;
+}
+
+function seiteSammlung() {
+  const d = SAM.d;
+  const kopf = `<p class="klein" style="margin:2px 0 0"><a href="#" onclick="geheZu('start');return false">‹ Start</a></p><h1>💎 Sammlung &amp; Langzeit</h1>`;
+  if (!d) {
+    inhalt().innerHTML = kopf + `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Datei <b>data/sammlung.json</b> fehlt oder konnte nicht geladen werden.' : 'Lade …'}</div>
+      ${SAM.status === 'fehler' ? '<div class="knopfleiste" style="justify-content:center"><button class="knopf zwei klein" onclick="samLaden()">Erneut versuchen</button></div>' : ''}</div>`;
+    return;
+  }
+  const V = d.verlauf;
+  let delta = '';
+  if (V.length >= 2) {
+    const a = V[V.length - 2].gesamt, b = V[V.length - 1].gesamt, diff = r2(b - a), pz = a ? diff / a * 100 : null;
+    const cls = diff > 0 ? 'auf' : diff < 0 ? 'ab' : '';
+    delta = `<div class="sam-delta ${cls}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '± '}${eur(diff)}${pz !== null ? ` (${diff > 0 ? '+' : ''}${pz.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %)` : ''}
+      <span class="sam-seit">seit ${samDatum(V[V.length - 2].datum)}</span></div>`;
+  }
+  const tab = SAM.tab;
+  let liste;
+  if (tab === 'sealed') {
+    const gruppen = {};
+    d.sealed.pos.forEach(p => { const s = p.sprache || 'Sonstige'; (gruppen[s] || (gruppen[s] = [])).push(p); });
+    const reihenfolge = SAM_SPRACHEN.filter(s => gruppen[s]).concat(Object.keys(gruppen).filter(s => !SAM_SPRACHEN.includes(s)).sort());
+    liste = reihenfolge.map(s => {
+      const P = gruppen[s], sum = r2(P.reduce((x, p) => x + (samZahl(p.wert) || 0), 0)), stk = P.reduce((x, p) => x + (samZahl(p.anzahl) || 0), 0);
+      return `<div class="sam-gruppe"><div class="sam-gkopf"><h3>${esc(s)}</h3><span class="leise klein">${stk} Stk · <b>${eur(sum)}</b></span></div>
+        <div class="liste">${P.map(samZeileSealed).join('')}</div></div>`;
+    }).join('') || '<div class="leer">Keine Sealed-Positionen.</div>';
+  } else {
+    const K = d.karten.pos.slice().sort((a, b) => (samZahl(b.wert) || 0) - (samZahl(a.wert) || 0));
+    liste = K.length ? `<div class="liste">${K.map(samZeileKarte).join('')}</div>` : '<div class="leer">Keine Karten.</div>';
+  }
+  inhalt().innerHTML = kopf + `
+    <div class="hero" style="padding:18px 20px">
+      <div class="label">Gesamtwert · Stand ${samDatum(d.stand)}</div>
+      <div class="gross" style="font-size:34px;margin-bottom:${delta ? 4 : 12}px">${eur(d.gesamt)}</div>
+      ${delta}
+      <div class="reihe-h">
+        <div class="pille"><div class="k">Sealed</div><div class="w">${eur(d.sealed.wert)}</div><div class="k">EK bekannt: ${eur(d.sealed.ekBekannt)}</div></div>
+        <div class="pille"><div class="k">Karten</div><div class="w">${eur(d.karten.wert)}</div><div class="k">${d.karten.pos.length} Positionen</div></div>
+      </div>
+    </div>
+    ${V.length >= 2 ? `<div class="karte" style="margin-top:14px"><div class="karte-kopf"><h3>Gesamtwert im Verlauf</h3><span class="leise klein">${V.length} Stände</span></div>${samLinie(V)}</div>` : ''}
+    <div class="filter keindruck" style="margin-top:14px;align-items:center">
+      <div class="segment"><button data-samtab="sealed" class="${tab === 'sealed' ? 'aktiv' : ''}">Sealed · ${d.sealed.pos.length}</button><button data-samtab="karten" class="${tab === 'karten' ? 'aktiv' : ''}">Karten · ${d.karten.pos.length}</button></div>
+      ${d.sheetUrl ? '<button class="knopf zwei klein" id="samListe" style="margin-left:auto">Komplette Liste öffnen ↗</button>' : ''}
+    </div>
+    ${liste}`;
+  document.querySelectorAll('[data-samtab]').forEach(b => b.onclick = () => { SAM.tab = b.dataset.samtab; seiteSammlung(); });
+  const btn = $('#samListe'); if (btn) btn.onclick = () => window.open(d.sheetUrl, '_blank', 'noopener');
+}
+
 // ---------- Start ----------
 function geheZu(seite) { S.seite = seite; zeichnen(); }
 window.geheZu = geheZu; window.dialogZu = dialogZu; window.ausgabeDialog = ausgabeDialog;
@@ -1625,6 +1771,7 @@ $('#btnSync').onclick = async () => {
   if (!S.cfg) return;
   $('#btnSync').classList.add('dreht');
   try { await api('aktualisieren'); toast('Neue Verkäufe abgerufen'); } catch (e) { toast('Abruf: ' + e.message); }
+  samLaden();
   await laden(true);
 };
 // Selbst-Update: beim Öffnen/Zurückkehren nach neuer Version schauen und dann neu laden
@@ -1635,6 +1782,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const pruefen = () => reg.update().catch(() => {});
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
+      samLaden();   // Sammlung beim Zurückkehren in die App frisch holen
       if (updateBereit) location.reload(); else pruefen();
     });
     setInterval(pruefen, 30 * 60 * 1000);
@@ -1648,6 +1796,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 cfgLaden();
+samLaden();
 if (!S.cfg) einrichtungZeigen();
 else {
   try { const c = localStorage.getItem('rb_daten'); if (c) { S.d = aufbereiten(JSON.parse(c)); zeichnen(); } } catch (e) { /* egal */ }

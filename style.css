@@ -340,3 +340,18 @@ div.et-bild { height: 120px; display: grid; place-items: center; color: var(--le
 @media (max-width: 480px) { .titel { font-size: 15px; } .kopf { gap: 8px; } .stand { font-size: 11px; line-height: 1.25; } }
 
 @media (max-width: 600px) { .reihe-h.konten { display: grid; grid-template-columns: 1fr 1fr; } .reihe-h.konten .pille .k { font-size: 11px; } }
+
+/* Sammlung & Langzeit */
+.sam-kachel .sam-unter { margin-top: 2px; font-size: 11.5px; }
+@media (max-width: 759px) { .sam-kachel { grid-column: 1 / -1; } }
+.eintrag.ohne-av { grid-template-columns: 1fr auto; }
+.eintrag.ohne-av .unter { grid-column: 1 / 3; }
+.sam-delta { position: relative; z-index: 1; font-size: 14px; font-weight: 700; margin: 0 0 12px; }
+.sam-delta.auf { color: #8ff0a4; } .sam-delta.ab { color: #ffaaaa; }
+.sam-delta .sam-seit { font-weight: 500; opacity: .7; font-size: 12.5px; margin-left: 4px; color: #fff; }
+.pille .k + .w + .k { margin-top: 1px; }
+.sam-linie { fill: none; stroke: var(--s1); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.sam-punkt { fill: var(--flaeche); stroke: var(--s1); stroke-width: 2.5; }
+.sam-gruppe { margin-bottom: 18px; }
+.sam-gkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 6px 2px 8px; }
+.sam-gkopf h3 { margin: 0; font-size: 15px; }
