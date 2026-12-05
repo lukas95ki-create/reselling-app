@@ -30,12 +30,12 @@ function bsBlatt_(name) {
 function bsSpalte_(spalten, name) { const i = spalten.indexOf(name); if (i < 0) throw new Error('Unbekannte Spalte: ' + name); return i; }
 function bsBuchstabe_(i) { let s = '', n = i + 1; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 
-// Formeln einer Zeile (r = Zeilennummer)
+// Formeln einer Zeile (r = Zeilennummer). Trennzeichen ';' – die Tabelle hat deutsches Gebietsschema.
 function bsFormeln_(sp, r) {
   const L = n => bsBuchstabe_(bsSpalte_(sp, n)) + r, out = {};
-  if (sp.indexOf('Marktwert') >= 0) out['Marktwert'] = '=IF(' + L('Marktpreis/Stk') + '="","",' + L('Anzahl') + '*' + L('Marktpreis/Stk') + ')';
-  if (sp.indexOf('Bundle-Check') >= 0) out['Bundle-Check'] = '=IF(' + L('Marktpreis/Stk') + '="","",IF(' + L('Marktpreis/Stk') + '>0.5,"NICHT ins Bundle","ok"))';
-  if (sp.indexOf('EK gesamt') >= 0) out['EK gesamt'] = '=IF(' + L('EK/Stk') + '="","",' + L('Anzahl') + '*' + L('EK/Stk') + ')';
+  if (sp.indexOf('Marktwert') >= 0) out['Marktwert'] = '=IF(' + L('Marktpreis/Stk') + '="";"";' + L('Anzahl') + '*' + L('Marktpreis/Stk') + ')';
+  if (sp.indexOf('Bundle-Check') >= 0) out['Bundle-Check'] = '=IF(' + L('Marktpreis/Stk') + '="";"";IF(' + L('Marktpreis/Stk') + '>1/2;"NICHT ins Bundle";"ok"))';
+  if (sp.indexOf('EK gesamt') >= 0) out['EK gesamt'] = '=IF(' + L('EK/Stk') + '="";"";' + L('Anzahl') + '*' + L('EK/Stk') + ')';
   return out;
 }
 function bsZeileSchreiben_(sh, sp, r, werte) {
@@ -165,4 +165,18 @@ function bestandVerlaufHeute_() {
   if (n > 1) { const d = v.getRange(n, 1).getValue(); const s = d instanceof Date ? Utilities.formatDate(d, 'Europe/Berlin', 'yyyy-MM-dd') : String(d); if (s === heute) r = n; }
   v.getRange(r, 1, 1, 8).setValues([[heute, w[1], w[2], w[0], w[4], w[5], w[6], w[7]]]);
   v.getRange(r, 2, 1, 7).setNumberFormat('#,##0.00 "€"');
+}
+
+/** Formel-Spalten aller vier Reiter neu schreiben (z. B. nach Formel-Änderung) */
+function bestandFormelnNeu() {
+  Object.keys(BS_BLAETTER).forEach(name => {
+    const sh = bsBlatt_(name), sp = BS_BLAETTER[name].spalten, n = sh.getLastRow() - 1;
+    if (n < 1) return;
+    Object.keys(BS_FORMELN).forEach(f => {
+      const i = sp.indexOf(f); if (i < 0) return;
+      const werte = []; for (let r = 2; r <= n + 1; r++) werte.push([bsFormeln_(sp, r)[f]]);
+      sh.getRange(2, i + 1, n, 1).setFormulas(werte);
+    });
+  });
+  SpreadsheetApp.flush(); bestandVerlaufHeute_();
 }
