@@ -42,6 +42,6 @@ Nicht auf Cardmarket → eBay verkaufte Angebote. Cardmarket-Pfad „manuell“ 
 - **Einzelkarten-Angebotsbilder**: Hintergrund mit offiziellem Set-Logo oben (Logos liefert Lukas), darunter Vorder- und Rückseite.
 - **Titelbild-Stil** (Sealed/Bundles): 1600×1600 PNG, dunkler Verlauf, goldener Rahmen, roter Titel, Pillen
   „✓ ORIGINAL POKÉMON KARTEN“ / „✓ SICHERER VERSAND AUS DEUTSCHLAND“, Varianten 1×/3×/5×/10×.
-- **eBay einstellen**: über Lukas' Chrome (Claude in Chrome, er ist eingeloggt). Angebote vorher als Liste zeigen,
-  nach seinem einmaligen „ja“ einstellen. Viele Angebote → Upload-Datei im Seller Hub. Titel/Beschreibung komplett Deutsch,
+- **eBay-Angebote nur als ENTWURF**: über Lukas' Chrome (Claude in Chrome, er ist eingeloggt). Angebote vorher als Liste
+  zeigen, nach seinem „ja“ als Entwurf speichern – nie veröffentlichen, das macht Lukas selbst. Viele → Upload-Datei, auch als Entwürfe. Titel/Beschreibung komplett Deutsch,
   deutsche Kartennamen prüfen, Unsicheres markieren. Bundles: keine Karte über 0,50 € (Bundle-Check).
