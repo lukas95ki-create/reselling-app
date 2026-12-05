@@ -148,9 +148,13 @@ function bsAendern_(d) {
   });
   return { id: d.id, aktion: 'geaendert' };
 }
+// Artikelnummern werden NIE doppelt vergeben: fortlaufender Zähler je Präfix (auch nach Löschen nicht wiederverwendet)
 function bsNeueId_(praefix, ids) {
-  const max = ids.reduce((m, x) => { const z = x.indexOf(praefix + '-') === 0 ? parseInt(x.slice(praefix.length + 1), 10) : 0; return z > m ? z : m; }, 0);
-  return praefix + '-' + ('000' + (max + 1)).slice(-4);
+  const props = PropertiesService.getScriptProperties(), key = 'BS_ZAEHLER_' + praefix;
+  const maxDa = ids.reduce((m, x) => { const z = x.indexOf(praefix + '-') === 0 ? parseInt(x.slice(praefix.length + 1), 10) : 0; return z > m ? z : m; }, 0);
+  const n = Math.max(Number(props.getProperty(key) || 0), maxDa) + 1;
+  props.setProperty(key, String(n));
+  return praefix + '-' + ('000' + n).slice(-4);
 }
 
 /** Verlauf: eine Zeile pro Tag (heute anlegen oder aktualisieren) */
@@ -220,4 +224,91 @@ function artikelTeilen_(d, quelle) {
   protokoll_(quelle, 'Artikel geteilt', d.artikelId + ': ' + anzahl + ' Stk → ' + neuId + ' (' + status + ')');
   ekAktualisieren_();
   return { artikelId: d.artikelId, neu: neuId };
+}
+
+// ---------- Verkäufe ↔ Masterliste (gewerbliche Reiter) ----------
+const BS_GEWERBLICH = ['Gewerblich Karten', 'Gewerblich Sealed'];
+function bsNorm_(x) { return ' ' + String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\/]+/g, ' ').trim() + ' '; }
+function bsZeilenGewerblich_() {
+  const out = [];
+  BS_GEWERBLICH.forEach(name => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(name); if (!sh || sh.getLastRow() < 2) return;
+    const sp = BS_BLAETTER[name].spalten, w = sh.getRange(2, 1, sh.getLastRow() - 1, sp.length).getValues();
+    w.forEach((z, k) => { const o = { _blatt: name, _zeile: k + 2 }; sp.forEach((n, i) => { o[n] = z[i]; }); if (o.ID) out.push(o); });
+  });
+  return out;
+}
+// Passt der Verkaufstitel zu einer Zeile? (Name + bei Karten die Nummer)
+function bsPasst_(titel, o) {
+  const t = bsNorm_(titel);
+  if (o._blatt === 'Gewerblich Karten') {
+    const name = bsNorm_(o['Karte']).trim(); if (!name || t.indexOf(' ' + name + ' ') < 0) return false;
+    const nr = String(o['Nummer'] || '').trim(); if (!nr) return true;
+    const kurz = nr.split('/')[0].replace(/^0+/, '');
+    return t.indexOf(' ' + nr.toLowerCase() + ' ') >= 0 || (kurz && new RegExp('(^|[^0-9])0*' + kurz + '([^0-9]|$)').test(t));
+  }
+  const prod = bsNorm_(o['Produkt']).trim(); return !!prod && t.indexOf(' ' + prod + ' ') >= 0;
+}
+function bsKartenKey_(o) { return [o._blatt, o['Karte'] || o['Produkt'], o['Nummer'] || '', o['Sprache'] || ''].join('|').toLowerCase(); }
+
+/** Ordnet Verkäufe der Masterliste zu (SKU = Artikelnummer, sonst eindeutiger Name). Läuft vor ekAktualisieren_. */
+function bestandVerkaeufeZuordnen_() {
+  const ss = SpreadsheetApp.getActive(), v = ss.getSheetByName(BLATT), z = ss.getSheetByName(B_ZUORD), b = ss.getSheetByName(B_BESTAND);
+  if (!v || !z || v.getLastRow() < 2) return 0;
+  const zeilen = bsZeilenGewerblich_(); if (!zeilen.length) return 0;
+  const ab = buchhaltungAb_();
+  const vergeben = {}; if (z.getLastRow() > 1) z.getRange(2, 1, z.getLastRow() - 1, 1).getValues().forEach(r => { if (r[0]) vergeben[r[0]] = true; });
+  const einkauf = b && b.getLastRow() > 1 ? b.getRange(2, 1, b.getLastRow() - 1, 16).getValues().filter(r => r[0] && r[6] && Number(r[11]) > 0 && r[12] !== 'Privat' && r[12] !== 'Storniert') : [];
+  const vw = v.getRange(2, 1, v.getLastRow() - 1, N).getValues(), neu = [];
+  vw.forEach(r => {
+    const id = r[SP.ID - 1], datum = r[SP.DATUM - 1];
+    if (!id || !(datum instanceof Date) || datum < ab || vergeben[id]) return;
+    if (r[SP.STATUS - 1] === 'Storniert' || istPrivat_(r) || r[SP.EK - 1] !== '') return;
+    const titel = String(r[SP.ARTIKEL - 1] || ''); if (/ \+ /.test(titel)) return;
+    const m = titel.match(/^(\d+)x /), menge = m ? Number(m[1]) : 1;
+    const sku = String(r[SP.SKU - 1] || '').trim();
+    let treffer = [];
+    if (sku) treffer = zeilen.filter(o => sku.split(',').some(s => s.trim() === o.ID));
+    if (!treffer.length) {
+      // Einkaufs-Artikel mit passendem Suchbegriff haben Vorrang (die ordnet ekAktualisieren_ zu)
+      const t = titel.toLowerCase();
+      if (einkauf.some(e => t.indexOf(String(e[6]).toLowerCase()) >= 0)) return;
+      const k = zeilen.filter(o => Number(o['Anzahl']) > 0 && bsPasst_(titel, o));
+      const karten = {}; k.forEach(o => { karten[bsKartenKey_(o)] = true; });
+      if (Object.keys(karten).length !== 1) return;          // nicht eindeutig → Lukas ordnet in der App zu
+      treffer = k;
+    }
+    let offen = menge;
+    for (const o of treffer) {
+      if (!offen) break;
+      const nimm = Math.min(offen, Number(o['Anzahl']) || 0); if (!nimm) continue;
+      bsAbbuchen_(o, nimm);
+      neu.push([id, o.ID, nimm, rund_(nimm * (Number(o['EK/Stk']) || 0)), sku ? 'automatisch (Masterliste, SKU)' : 'automatisch (Masterliste, Name)', new Date()]);
+      offen -= nimm;
+    }
+    if (neu.length) vergeben[id] = true;
+  });
+  if (neu.length) z.getRange(z.getLastRow() + 1, 1, neu.length, neu[0].length).setValues(neu);
+  return neu.length;
+}
+function bsAbbuchen_(o, menge) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(o._blatt), sp = BS_BLAETTER[o._blatt].spalten;
+  const rest = Math.max(0, (Number(o['Anzahl']) || 0) - menge);
+  sh.getRange(o._zeile, sp.indexOf('Anzahl') + 1).setValue(rest);
+  if (rest === 0) sh.getRange(o._zeile, sp.indexOf('eBay-Status') + 1).setValue('verkauft');
+  o['Anzahl'] = rest;
+}
+
+/** Manuell aus der App: Verkauf einer Masterlisten-Zeile zuordnen. d = {verkaufId, id, menge} */
+function bestandZuordnen_(d, quelle) {
+  const o = bsZeilenGewerblich_().filter(x => x.ID === d.id)[0];
+  if (!o) throw new Error('Artikelnummer nicht gefunden: ' + d.id);
+  const menge = Number(d.menge) || 1;
+  if ((Number(o['Anzahl']) || 0) < menge) throw new Error('Nur noch ' + o['Anzahl'] + ' Stk von ' + d.id + ' im Bestand');
+  bsAbbuchen_(o, menge);
+  const z = SpreadsheetApp.getActive().getSheetByName(B_ZUORD);
+  z.appendRow([d.verkaufId, d.id, menge, rund_(menge * (Number(o['EK/Stk']) || 0)), 'manuell (Masterliste)', new Date()]);
+  protokoll_(quelle, 'Verkauf zugeordnet', d.verkaufId + ' → ' + d.id + ' (' + menge + ' Stk)');
+  ekAktualisieren_();
+  return { verkaufId: d.verkaufId, id: d.id };
 }
