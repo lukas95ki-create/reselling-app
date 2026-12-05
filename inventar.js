@@ -100,13 +100,14 @@ function invDaten() {
     SAM.d.karten.pos.forEach(p => L.push(invAusKarte(p, 'privat')));
     // EX-Karten (Excel): gleiche Karte aus mehreren Boxen zusammenfassen; private Menge abziehen
     const privatMenge = {};
-    SAM.d.karten.pos.forEach(p => { const k = invKartenKey(p.karte, p.nummer, p.sprache); privatMenge[k] = (privatMenge[k] || 0) + (invZahl(p.anzahl) || 0); });
+    // Seit der Masterliste sind privat und gewerblich getrennte Karten – nichts mehr abziehen
     const gruppen = {};
     SAM.d.ex.forEach(p => {
       const bereich = p.bereich === 'privat' ? 'privat' : 'gewerblich';
       if (bereich === 'privat') return;   // privat kommt aus der Sammlungsliste
       const k = invKartenKey(p.karte, p.nummer || p.code, p.sprache) + '|' + String(p.seltenheit || '').toLowerCase();
-      const g = gruppen[k] || (gruppen[k] = { p, anzahl: 0, wertSumme: 0, wertBekannt: true, ekSumme: 0, ekMenge: 0, boxen: new Set(), erfasst: null, nein: false, sku: [] });
+      const g = gruppen[k] || (gruppen[k] = { p, anzahl: 0, wertSumme: 0, wertBekannt: true, ekSumme: 0, ekMenge: 0, boxen: new Set(), erfasst: null, nein: false, sku: [], zeilen: [] });
+      if (p.id) g.zeilen.push({ id: p.id, blatt: p.blatt, box: p.box || '', anzahl: invZahl(p.anzahl) || 0, preis: invZahl(p.preis_stk), ek: invZahl(p.ek_stk) });
       const anz = invZahl(p.anzahl) || 0, pr = invZahl(p.preis_stk), w = invZahl(p.wert);
       g.anzahl += anz;
       if (w !== null) g.wertSumme += w; else if (pr !== null) g.wertSumme += pr * anz; else g.wertBekannt = false;
@@ -127,7 +128,7 @@ function invDaten() {
         unter: invUnter(p.karte, p.set, p.seltenheit, p.zustand), name: p.karte, set: p.set || '', code: p.code || p.nummer || '', sprache,
         anzahl, preis: preis !== null ? r2(preis) : null, ek: g.ekMenge === g.anzahl && g.ekMenge ? r2(g.ekSumme / g.ekMenge) : null,
         boxen: [...g.boxen].sort(), tage: invTage(g.erfasst), artikelId: '', seltenheit: p.seltenheit || '',
-        bundleNein: g.nein || (preis !== null && preis > BUNDLE_GRENZE), abgezogen, such: [p.set_code, g.sku.join(' ')].join(' ') });
+        bundleNein: g.nein || (preis !== null && preis > BUNDLE_GRENZE), abgezogen, such: [p.set_code, g.sku.join(' ')].join(' '), zeilen: g.zeilen, zustand: p.zustand || '' });
     });
   }
   INV_CACHE = { d: S.d, sam: SAM.d, L };
@@ -137,13 +138,14 @@ const invKartenKey = (name, nummer, sprache) => invNorm(name) + '#' + invNr(numm
 function invAusSealed(p, bereich) {
   return { id: 's:' + bereich + ':' + p.sprache + ':' + p.kategorie + ':' + p.produkt, quelle: 'sammlung', bereich, kat: invKatSammlung(p.kategorie), unter: '',
     name: p.produkt, typ: p.kategorie || '', set: String(p.produkt || '').replace(/\s*\(.*?\)\s*/g, ' ').trim(), code: '', sprache: invSprache(p.sprache),
-    anzahl: invZahl(p.anzahl) || 0, preis: invZahl(p.preis_stk), ek: invZahl(p.ek_stk), boxen: [], tage: null, artikelId: '', bundleNein: false, such: p.kategorie || '' };
+    anzahl: invZahl(p.anzahl) || 0, preis: invZahl(p.preis_stk), ek: invZahl(p.ek_stk), boxen: [], tage: null, artikelId: '', bundleNein: false, such: p.kategorie || '',
+    zeilen: p.id ? [{ id: p.id, blatt: p.blatt, anzahl: invZahl(p.anzahl) || 0 }] : [], notiz: p.notiz || '' };
 }
 function invAusKarte(p, bereich) {
   return { id: 'k:' + bereich + ':' + p.karte + ':' + p.set + ':' + p.nummer + ':' + p.sprache, quelle: 'sammlung', bereich, kat: 'karten',
     unter: invUnter(p.karte, p.set, '', p.zustand), name: p.karte, set: p.set || '', code: p.nummer || '', sprache: invSprache(p.sprache),
     anzahl: invZahl(p.anzahl) || 0, preis: invZahl(p.preis_stk), ek: invZahl(p.ek_stk), boxen: [], tage: null, artikelId: '',
-    zustand: p.zustand || '', bundleNein: false, such: '' };
+    zustand: p.zustand || '', bundleNein: false, such: '', zeilen: p.id ? [{ id: p.id, blatt: p.blatt, anzahl: invZahl(p.anzahl) || 0 }] : [], notiz: p.notiz || '' };
 }
 // Wert eines Eintrags: Marktpreis × Anzahl; ohne Marktpreis wie bisher der EK (damit nichts mit 0 zählt)
 const invWert = e => e.preis !== null ? e.preis * e.anzahl : (e.ek !== null ? e.ek * e.anzahl : 0);
@@ -343,70 +345,96 @@ function invPrivatKopf() {
 
 
 // ---------- Ändern / Löschen / Hinzufügen ----------
-// Sammlung (privat + gewerbliche Sammlungs-Einträge) und EX-Karten liegen nicht in der Google-Tabelle der App,
-// sondern in der Claude-Tabelle „Bestandsliste TCG“ bzw. der EX-Karten-Excel. Änderungen gehen deshalb als
-// vorausgefüllte Nachricht an Claude: Claude trägt sie ein und gleicht danach ab (Tabelle, Excel, App).
+// Seit v21 (Masterliste in der Google-Tabelle): Änderungen gehen direkt über die API (bestandAendern/bestandMehrere).
+// Nur wenn die Tabelle noch die alte Bereitstellung hat, bleibt der Weg über eine vorausgefüllte Claude-Nachricht.
+const INV_BLATT = (bereich, kat) => (bereich === 'gewerblich' ? 'Gewerblich ' : 'Privat ') + (kat === 'karten' ? 'Karten' : 'Sealed');
+const invDirekt = e => SAM.quelle === 'tabelle' && e.zeilen && e.zeilen.length;
 function invAnClaude(text) {
-  const q = 'Reselling-Buch – Bestand ändern:\n' + text + '\n\nBitte eintragen und danach abgleichen (Claude-Tabelle, Excel auf dem Laptop, App).';
+  const q = 'Reselling-Buch – Bestand ändern:\n' + text + '\n\nBitte in der Masterliste (Google-Tabelle) eintragen.';
   window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener');
   dialogZu();
   toast('Claude ist geöffnet – Nachricht nur noch absenden');
 }
-const invQuelleText = e => e.quelle === 'ex' ? 'EX-Karten-Liste (Bestandsliste-Karten.xlsx, gewerblich)' : 'Bestandsliste TCG (' + (e.kat === 'karten' ? 'Karten' : 'Sealed') + ', ' + e.bereich + ')';
+async function invSpeichern(aenderungen, meldung) {
+  try {
+    document.body.style.cursor = 'progress';
+    await api('bestandMehrere', { aenderungen });
+    dialogZu(); toast(meldung);
+    SAM.status = 'leer'; INV_CACHE = null; await samLaden();
+  } catch (err) { toast('Fehler: ' + err.message); }
+  finally { document.body.style.cursor = ''; }
+}
 const invBeschreibung = e => '„' + e.name + '“' + [e.set && e.set !== e.name ? e.set : '', e.code, e.sprache, e.typ].filter(Boolean).map(x => ' · ' + x).join('');
 const invZahlText = v => { const n = invZahl(String(v || '').replace(/\./g, '').replace(',', '.')); return n === null ? null : n; };
+const invHeute = () => new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const invKomma = v => v === null || v === undefined ? '' : String(v).replace('.', ',');
 
 function invAendernDialog(e) {
+  const mehrere = (e.zeilen || []).length > 1;
   dialog(`<h2 style="margin-top:0">${esc(e.name)}</h2>
-    <div class="klein leise">${esc(invBeschreibung(e))}<br>Liste: ${esc(invQuelleText(e))}</div>
-    <div class="reihe"><div><label>Anzahl</label><input id="iAnz" inputmode="numeric" value="${e.anzahl}"></div>
-      <div><label>Marktpreis/Stk €</label><input id="iPreis" inputmode="decimal" value="${e.preis !== null ? String(e.preis).replace('.', ',') : ''}"></div></div>
-    <div class="reihe"><div><label>Bereich</label><select id="iBer"><option ${e.bereich === 'privat' ? 'selected' : ''}>privat</option><option ${e.bereich === 'gewerblich' ? 'selected' : ''}>gewerblich</option></select></div>
-      <div><label>EK/Stk €</label><input id="iEk" inputmode="decimal" value="${e.ek !== null ? String(e.ek).replace('.', ',') : ''}"></div></div>
-    <label>Bemerkung (optional)</label><input id="iNotiz" placeholder="z. B. verkauft, getauscht, Preis laut eBay …">
-    <p class="klein leise">Diese Liste pflegt Claude. „Senden“ öffnet Claude mit der fertigen Nachricht – du musst sie nur noch abschicken.</p>
-    <div class="knopfleiste"><button class="knopf" id="iOk">Änderung an Claude senden</button><button class="knopf zwei" id="iWeg">🗑️ Löschen</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
+    <div class="klein leise">${esc(invBeschreibung(e))}<br>Masterliste: ${esc(e.zeilen && e.zeilen[0] ? e.zeilen[0].blatt : INV_BLATT(e.bereich, e.kat))}${e.zeilen && e.zeilen.length ? ' · ' + e.zeilen.map(z => esc(z.id)).join(', ') : ''}</div>
+    ${mehrere ? `<div class="klein" style="margin-top:8px"><b>Anzahl je Box</b></div>${e.zeilen.map((z, i) => `<div class="reihe"><div><label>${z.box ? 'Box ' + esc(z.box) : esc(z.id)}</label><input class="iAnzBox" data-i="${i}" inputmode="numeric" value="${z.anzahl}"></div></div>`).join('')}`
+      : `<div class="reihe"><div><label>Anzahl</label><input id="iAnz" inputmode="numeric" value="${e.anzahl}"></div></div>`}
+    <div class="reihe"><div><label>Marktpreis/Stk €</label><input id="iPreis" inputmode="decimal" value="${invKomma(e.preis)}"></div>
+      <div><label>EK/Stk €</label><input id="iEk" inputmode="decimal" value="${invKomma(e.ek)}"></div></div>
+    <div class="reihe"><div><label>Bereich</label><select id="iBer"><option ${e.bereich === 'privat' ? 'selected' : ''}>privat</option><option ${e.bereich === 'gewerblich' ? 'selected' : ''}>gewerblich</option></select></div></div>
+    <label>Notiz</label><input id="iNotiz" value="${esc(e.notiz || '')}" placeholder="z. B. Preis laut eBay …">
+    <div class="knopfleiste"><button class="knopf" id="iOk">Speichern</button><button class="knopf zwei" id="iWeg">🗑️ Löschen</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
   box => {
     $('#iOk', box).onclick = () => {
-      const t = [], anz = invZahlText($('#iAnz', box).value), pr = invZahlText($('#iPreis', box).value), ek = invZahlText($('#iEk', box).value), ber = $('#iBer', box).value;
-      if (anz !== null && anz !== e.anzahl) t.push('Anzahl ' + e.anzahl + ' → ' + anz);
-      if (pr !== e.preis && !(pr === null && e.preis === null)) t.push('Marktpreis/Stk ' + (e.preis === null ? 'leer' : eur(e.preis)) + ' → ' + (pr === null ? 'leer' : eur(pr)) + ' (manuell, laut Lukas)');
-      if (ek !== e.ek && !(ek === null && e.ek === null)) t.push('EK/Stk ' + (e.ek === null ? 'leer' : eur(e.ek)) + ' → ' + (ek === null ? 'leer' : eur(ek)));
-      if (ber !== e.bereich) t.push('Bereich ' + e.bereich + ' → ' + ber);
-      const notiz = $('#iNotiz', box).value.trim();
-      if (!t.length && !notiz) { toast('Nichts geändert'); return; }
-      invAnClaude('ÄNDERN in ' + invQuelleText(e) + ': ' + invBeschreibung(e) + '\n- ' + (t.length ? t.join('\n- ') : '(keine Werte geändert)') + (notiz ? '\nBemerkung: ' + notiz : ''));
+      const pr = invZahlText($('#iPreis', box).value), ek = invZahlText($('#iEk', box).value), ber = $('#iBer', box).value, notiz = $('#iNotiz', box).value.trim();
+      if (!invDirekt(e)) {
+        invAnClaude('ÄNDERN: ' + invBeschreibung(e) + ' – Marktpreis ' + (pr === null ? 'leer' : eur(pr)) + ', EK ' + (ek === null ? 'leer' : eur(ek)) + ', Bereich ' + ber + (notiz ? ', Notiz: ' + notiz : ''));
+        return;
+      }
+      const anz = mehrere ? [...box.querySelectorAll('.iAnzBox')].map(i => invZahlText(i.value)) : [invZahlText($('#iAnz', box).value)];
+      const a = e.zeilen.map((z, i) => {
+        // nur geänderte Felder schreiben (sonst würden z. B. unterschiedliche EKs je Box überschrieben)
+        const felder = {};
+        if (anz[i] !== null && anz[i] !== z.anzahl) felder['Anzahl'] = anz[i];
+        if (pr !== e.preis) { felder['Marktpreis/Stk'] = pr === null ? '' : pr; felder['Preis-Stand'] = invHeute(); }
+        if (ek !== e.ek) felder['EK/Stk'] = ek === null ? '' : ek;
+        if (notiz !== (e.notiz || '')) felder['Notiz'] = notiz;
+        return ber !== e.bereich ? { blatt: z.blatt, id: z.id, verschiebenNach: INV_BLATT(ber, e.kat), felder } : { blatt: z.blatt, id: z.id, felder };
+      });
+      const echt = a.filter(x => x.verschiebenNach || Object.keys(x.felder).length);
+      if (!echt.length) { toast('Nichts geändert'); return; }
+      invSpeichern(echt, ber !== e.bereich ? 'Gespeichert und nach ' + ber + ' verschoben' : 'Gespeichert');
     };
     $('#iWeg', box).onclick = () => {
-      const notiz = $('#iNotiz', box).value.trim();
-      invAnClaude('LÖSCHEN aus ' + invQuelleText(e) + ': ' + invBeschreibung(e) + ' (' + e.anzahl + ' Stk)' + (notiz ? '\nBemerkung: ' + notiz : ''));
+      if (!invDirekt(e)) { invAnClaude('LÖSCHEN: ' + invBeschreibung(e) + ' (' + e.anzahl + ' Stk)'); return; }
+      if (!confirm('„' + e.name + '“ (' + e.anzahl + ' Stk' + (mehrere ? ', ' + e.zeilen.length + ' Zeilen' : '') + ') aus der Masterliste löschen?')) return;
+      invSpeichern(e.zeilen.map(z => ({ blatt: z.blatt, id: z.id, loeschen: true })), 'Gelöscht');
     };
   });
 }
 
 function invNeuDialog(bereich) {
   dialog(`<h2 style="margin-top:0">Hinzufügen</h2>
-    <div class="reihe"><div><label>Art</label><select id="nArt"><option value="karte">Einzelkarte</option><option value="sealed">Sealed (Display, Box, Booster …)</option></select></div>
+    <div class="reihe"><div><label>Art</label><select id="nArt"><option value="karten">Einzelkarte</option><option value="sealed">Sealed (Display, Box, Booster …)</option></select></div>
       <div><label>Bereich</label><select id="nBer"><option ${bereich === 'privat' ? 'selected' : ''}>privat</option><option ${bereich === 'gewerblich' ? 'selected' : ''}>gewerblich</option></select></div></div>
-    <label>Name / Produkt</label><input id="nName" placeholder="z. B. Glurak-ex (SAR) oder Display Fatale Flammen">
+    <label>Name / Produkt</label><input id="nName" placeholder="z. B. Glurak-ex (SAR) oder Fatale Flammen">
     <div class="reihe"><div><label>Set / Kategorie</label><input id="nSet" placeholder="z. B. 151 (SV2a) oder Display 36er"></div>
       <div><label>Kartennummer</label><input id="nNr" placeholder="nur bei Karten"></div></div>
     <div class="reihe"><div><label>Sprache</label><select id="nSpr">${Object.keys(INV_SPRACHEN).map(s => `<option>${s}</option>`).join('')}</select></div>
-      <div><label>Zustand</label><input id="nZust" value="NM" placeholder="NM, PSA 10 …"></div></div>
+      <div><label>Zustand</label><input id="nZust" value="Near Mint" placeholder="Near Mint, PSA 10 …"></div></div>
     <div class="reihe"><div><label>Anzahl</label><input id="nAnz" inputmode="numeric" value="1"></div>
-      <div><label>EK/Stk € (optional)</label><input id="nEk" inputmode="decimal"></div></div>
-    <label>Marktpreis/Stk € (leer = Claude ermittelt ihn)</label><input id="nPreis" inputmode="decimal">
-    <p class="klein leise">Gewerbliche Ware, die du einkaufst, trägst du weiter über <b>Einkauf</b> ein. Hier geht es um die Sammlung und die Listen, die Claude pflegt.</p>
-    <div class="knopfleiste"><button class="knopf" id="nOk">An Claude senden</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
+      <div><label>Box / Lagerort</label><input id="nBox" placeholder="z. B. A"></div></div>
+    <div class="reihe"><div><label>EK/Stk € (optional)</label><input id="nEk" inputmode="decimal"></div>
+      <div><label>Marktpreis/Stk € (optional)</label><input id="nPreis" inputmode="decimal"></div></div>
+    <p class="klein leise">Ohne Marktpreis: „Preise checken“ bei Claude ergänzt ihn. Gewerbliche Ware mit Rechnung trägst du weiter über <b>Einkauf</b> ein.</p>
+    <div class="knopfleiste"><button class="knopf" id="nOk">Hinzufügen</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
   box => {
     $('#nOk', box).onclick = () => {
       const v = id => $(id, box).value.trim(), name = v('#nName');
       if (!name) { toast('Name fehlt'); return; }
-      const karte = v('#nArt') === 'karte', pr = invZahlText(v('#nPreis')), ek = invZahlText(v('#nEk'));
-      const teile = [(karte ? 'Karte' : 'Sealed') + ' „' + name + '“', v('#nSet') && (karte ? 'Set ' : 'Kategorie ') + v('#nSet'), karte && v('#nNr') && 'Nr. ' + v('#nNr'),
-        'Sprache ' + v('#nSpr'), karte && v('#nZust') && 'Zustand ' + v('#nZust'), 'Anzahl ' + (invZahlText(v('#nAnz')) || 1),
-        ek !== null && 'EK/Stk ' + eur(ek), pr !== null ? 'Marktpreis/Stk ' + eur(pr) + ' (laut Lukas)' : 'Marktpreis bitte nach meiner Methode ermitteln', 'Bereich ' + v('#nBer')].filter(Boolean);
-      invAnClaude('HINZUFÜGEN in Bestandsliste TCG (' + (karte ? 'Karten' : 'Sealed') + '): ' + teile.join(', '));
+      const karte = v('#nArt') === 'karten', pr = invZahlText(v('#nPreis')), ek = invZahlText(v('#nEk')), anz = invZahlText(v('#nAnz')) || 1, ber = v('#nBer');
+      const neu = karte ? { 'Karte': name, 'Set': v('#nSet'), 'Nummer': v('#nNr'), 'Sprache': v('#nSpr'), 'Zustand': v('#nZust'), 'Anzahl': anz, 'Box': v('#nBox'),
+        'EK/Stk': ek === null ? '' : ek, 'Marktpreis/Stk': pr === null ? '' : pr, 'eBay-Status': ber === 'gewerblich' ? 'nicht gelistet' : '', 'Erfasst am': invHeute(),
+        'Preis-Stand': pr === null ? '' : invHeute() }
+        : { 'Produkt': name, 'Kategorie': v('#nSet'), 'Sprache': v('#nSpr'), 'Anzahl': anz, 'EK/Stk': ek === null ? '' : ek, 'Marktpreis/Stk': pr === null ? '' : pr };
+      if (SAM.quelle !== 'tabelle') { invAnClaude('HINZUFÜGEN (' + INV_BLATT(ber, karte ? 'karten' : 'sealed') + '): ' + JSON.stringify(neu)); return; }
+      invSpeichern([{ blatt: INV_BLATT(ber, karte ? 'karten' : 'sealed'), neu }], 'Hinzugefügt');
     };
   });
 }

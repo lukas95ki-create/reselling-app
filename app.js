@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -1609,11 +1609,42 @@ async function samEntschluesselnV2(paket, token) {
   return JSON.parse(new TextDecoder().decode(klar));
 }
 
+// Masterliste (bestandListe) → gleiches Format wie früher sammlung.json, damit Bestand/Privat unverändert funktionieren
+function samAusMasterliste(d) {
+  const z = v => (v === '' || v === null || v === undefined) ? null : (isFinite(Number(v)) ? Number(v) : null);
+  const t = v => (v === null || v === undefined) ? '' : String(v);
+  const wert = (a, p) => (z(a) !== null && z(p) !== null) ? r2(z(a) * z(p)) : null;
+  const zeilen = name => { const b = d.blaetter[name]; if (!b) return []; return b.zeilen.map(r => { const o = {}; b.spalten.forEach((s, i) => { o[s] = r[i]; }); o._blatt = name; return o; }); };
+  const sealed = ['Privat Sealed', 'Gewerblich Sealed'].flatMap(n => zeilen(n).map(o => ({ id: o.ID, blatt: n, sprache: t(o.Sprache), kategorie: t(o.Kategorie),
+    produkt: t(o.Produkt), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']),
+    bereich: n.startsWith('Gewerblich') ? 'gewerblich' : 'privat', notiz: t(o.Notiz) })));
+  const karten = zeilen('Privat Karten').map(o => ({ id: o.ID, blatt: 'Privat Karten', karte: t(o.Karte), set: t(o.Set), nummer: t(o.Nummer), sprache: t(o.Sprache),
+    zustand: t(o.Zustand), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'privat', notiz: t(o.Notiz) }));
+  const ex = zeilen('Gewerblich Karten').map(o => ({ id: o.ID, blatt: 'Gewerblich Karten', sprache: t(o.Sprache), karte: t(o.Karte), set: t(o.Set), set_code: t(o['Set-Code']),
+    code: t(o.Kartencode), nummer: t(o.Nummer), anzahl: z(o.Anzahl), box: t(o.Box), seltenheit: t(o.Seltenheit), zustand: t(o.Zustand), ek_stk: z(o['EK/Stk']),
+    preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'gewerblich', bundle: '', erfasst: samIsoDatum(o['Erfasst am']), sku: t(o.SKU), notiz: t(o.Notiz) }));
+  const summe = L => r2(L.reduce((a, p) => a + (p.wert || 0), 0));
+  const priv = summe(sealed.filter(p => p.bereich === 'privat')) + summe(karten);
+  const stand = String(d.stand || '').slice(0, 10);
+  return { stand, sheet_url: '', gesamt: r2(summe(sealed) + summe(karten)), privat_wert: r2(priv),
+    gewerblich_wert: r2(summe(sealed.filter(p => p.bereich === 'gewerblich')) + summe(ex)),
+    sealed: { wert: summe(sealed), ek_bekannt: r2(sealed.reduce((a, p) => a + (p.ek_stk !== null && p.anzahl !== null ? p.ek_stk * p.anzahl : 0), 0)), positionen: sealed },
+    karten: { wert: summe(karten), positionen: karten }, ex_karten: { stand, positionen: ex },
+    verlauf: (d.verlauf || []).map(v => ({ datum: v.datum, privat: z(v.privat), gesamt: z(v.gesamt) })) };
+}
+const samIsoDatum = v => { const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(v || '')); return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : null; };
+
 async function samLaden() {
   if (SAM.status === 'laedt') return;
   SAM.status = 'laedt';
   try {
     if (!S.cfg || !S.cfg.token) throw new Error('Kein Zugang');
+    // Seit v21: Masterliste direkt aus der Google-Tabelle (Reiter Gewerblich/Privat × Karten/Sealed)
+    try {
+      const j = await api('bestandListe');
+      SAM.d = samPruefen(samAusMasterliste(j.daten)); SAM.quelle = 'tabelle'; SAM.status = 'ok';
+      samAuffrischen(); return;
+    } catch (e) { if (!/Unbekannte Aktion/.test(String(e.message))) throw e; }   // alte Bereitstellung → Datei wie bisher
     const r = await fetch('data/sammlung.enc?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const paket = await r.json();

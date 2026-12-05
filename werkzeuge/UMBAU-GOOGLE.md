@@ -13,13 +13,13 @@ Code-Änderungen am Apps Script: im Editor (Monaco-Modelle), speichern, dann Ber
 
 ## Schritte
 - [x] 1. Masterliste als xlsx bauen (05.12., Sitzung: /home/claude/master/Masterliste.xlsx; Summen privat 11.278,50 €, gewerblich 1.684,60 €) (Daten: Claude-Tabelle/Excel-Kopie + EX-Karten-Liste), Spalten siehe unten
-- [ ] 2. In die Google-Tabelle bringen. Datei → Importieren geht NICHT (Picker-iframe, kein Upload möglich).
+- [x] 2. (05.12. erledigt: Reiter angelegt, Summen geprüft 12.963,10 / 1.684,60 / 11.278,50) In die Google-Tabelle bringen. Datei → Importieren geht NICHT (Picker-iframe, kein Upload möglich).
         Weg: data/import-einmalig.enc (AES-GCM, Schlüssel nur in der Chat-Sitzung /home/claude/master/schluessel-import.txt)
         im Apps-Script-Editor per JS von raw.githubusercontent.com laden, entschlüsseln, `bestandEinrichten(daten)` ausführen.
         Danach data/import-einmalig.enc aus dem Repo entfernen. Ist der Schlüssel weg: Masterliste neu bauen und neu verschlüsseln.
-- [~] 3. Apps Script (Entwurf fertig: werkzeuge/apps-script/Bestand.gs; fehlt: in Projekt einfügen + in api_ verdrahten): Aktionen `bestandListe` (lesen), `bestandZeile` (ändern/neu/löschen per ID), `bestandMehrere` (viele Zeilen)
+- [x] 3. Apps Script (Bestand.gs am Ende von Buchhaltung.gs, Fälle in api_): Aktionen `bestandListe` (lesen), `bestandZeile` (ändern/neu/löschen per ID), `bestandMehrere` (viele Zeilen)
 - [ ] 4. Neue Version bereitstellen (gleiche URL), mit App-Token testen
-- [ ] 5. App: Sammlung/EX aus der API statt data/sammlung.enc; Ändern/Löschen/Hinzufügen direkt speichern (statt Claude-Link)
+- [x] 5. App v21: Sammlung/EX aus der API statt data/sammlung.enc; Ändern/Löschen/Hinzufügen direkt speichern (statt Claude-Link)
 - [ ] 6. Alte Wege abschalten: geplante Aufgabe „TCG-Abgleich“ pausieren, Preis-Update-Aufgabe auf Google-Tabelle umstellen,
         Excel-Listen auf dem Laptop ins _Archiv, Verknüpfung zur Google-Tabelle auf den Desktop, CLAUDE.md/ABGLEICH.md/Skills anpassen
 - [ ] 7. Gegenprüfen: Summen Tabelle = App, Lukas zeigen
