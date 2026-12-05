@@ -355,3 +355,7 @@ div.et-bild { height: 120px; display: grid; place-items: center; color: var(--le
 .sam-gruppe { margin-bottom: 18px; }
 .sam-gkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 6px 2px 8px; }
 .sam-gkopf h3 { margin: 0; font-size: 15px; }
+.bestand-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 16px; }
+.bestand-kopf h1 { margin: 0; }
+.segment.bereich button { padding: 8px 14px; font-weight: 600; }
+.eintrag[hidden], .sam-gruppe[hidden] { display: none; }

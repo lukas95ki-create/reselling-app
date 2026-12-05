@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -147,7 +147,7 @@ function zeichnen() {
   const erl = erledigtListe(), pakete = zuVersenden().filter(v => !erl[v.id]).length;
   $('#navPakete').hidden = !pakete; $('#navPakete').textContent = pakete;
   ({ start: seiteStart, verkaeufe: seiteVerkaeufe, einkauf: seiteEinkauf, bestand: seiteBestand, ausgaben: seiteAusgaben,
-    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer, sammlung: seiteSammlung })[S.seite]();
+    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer })[S.seite]();
   window.scrollTo(0, 0);
 }
 
@@ -368,7 +368,7 @@ function seiteStart() {
     <div class="kacheln">
       <div class="kachel klickbar ${offen.length ? 'warnung' : ''}" onclick="filterSetzen('ekfehlt')"><div class="ic">🧾</div><div class="wert">${offen.length}</div><div class="text">Einkaufspreis fehlt ›</div></div>
       <div class="kachel klickbar ${versenden.length ? 'warnung' : ''}" onclick="geheZu('versand')"><div class="ic">📮</div><div class="wert">${versenden.length}</div><div class="text">Noch versenden ›</div></div>
-      <div class="kachel klickbar" onclick="geheZu('bestand')"><div class="ic">📦</div><div class="wert">${eur(r2(kapital))}</div><div class="text">Einkauf · Marktwert ${eur(r2(marktwert))} ›</div></div>
+      <div class="kachel klickbar" onclick="S.filter.bereich='gewerblich';geheZu('bestand')"><div class="ic">📦</div><div class="wert">${eur(r2(kapital))}</div><div class="text">Einkauf · Marktwert ${eur(r2(marktwert))} ›</div></div>
       <div class="kachel klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="ic">💸</div><div class="wert">${eur(r2(gebuehren))}</div><div class="text">Gebühren ${j} ›</div></div>
       ${samKachel()}
     </div>
@@ -387,7 +387,7 @@ function seiteStart() {
     ${alt.length ? `<h2>⏳ Ladenhüter <span class="chip gelb">${alt.length}</span></h2>
       <p class="leise klein" style="margin-top:-6px">Länger als ${LADENHUETER_TAGE} Tage im Bestand – Kapital frei machen?</p>
       <div class="bk-raster">${alt.slice(0, 4).map(zeileBestand).join('')}</div>
-      ${alt.length > 4 ? `<p class="klein"><a href="#" onclick="S.filter.b={suche:'',ansicht:'lager',art:'',alter:'',sort:'alter'};geheZu('bestand');return false">Alle ${alt.length} Ladenhüter →</a></p>` : ''}` : ''}
+      ${alt.length > 4 ? `<p class="klein"><a href="#" onclick="S.filter.b={suche:'',ansicht:'lager',art:'',alter:'',sort:'alter'};S.filter.bereich='gewerblich';geheZu('bestand');return false">Alle ${alt.length} Ladenhüter →</a></p>` : ''}` : ''}
     ${offen.length ? `<h2>Einkaufspreis fehlt</h2>${verkaufListe(offen.slice(0, 5))}
       ${offen.length > 5 ? `<p class="leise klein"><a href="#" onclick="filterSetzen('ekfehlt');return false">Alle ${offen.length} anzeigen →</a></p>` : ''}` : ''}
     <h2>Zuletzt verkauft</h2>
@@ -746,7 +746,8 @@ function zeileBestand(b) {
 }
 
 function seiteBestand() {
-  const f = S.filter.b || (S.filter.b = { suche: '', ansicht: 'lager', art: '', alter: '', sort: 'wert' });
+  if (bestandBereich() === 'privat') return seiteSammlung();
+  const f =S.filter.b || (S.filter.b = { suche: '', ansicht: 'lager', art: '', alter: '', sort: 'wert' });
   if (!f.ansicht) { f.ansicht = f.alle ? 'alle' : 'lager'; f.alter = f.nur === 'alt' ? 'alt' : ''; f.sort = f.sort || 'wert'; f.art = f.art || ''; }
   const basis = f.ansicht === 'alle' ? S.d.B.slice() : imBestand();
   let L = basis.slice();
@@ -769,7 +770,7 @@ function seiteBestand() {
   const maxArt = Math.max(1, ...Object.values(proArt).map(x => x.w)), maxAlter = Math.max(1, ...Object.values(proAlter).map(x => x.w));
   const farbeSt = { gut: 'var(--gut)', warn: 'var(--warn)', krit: 'var(--krit)' };
   inhalt().innerHTML = `
-    <h1>Bestand</h1>
+    <div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}</div>
     <div class="hero" style="padding:18px 20px">
       <div class="label">Warenwert (Einkauf)${f.art || f.alter || f.suche ? ' · gefiltert' : ''}</div>
       <div class="gross" style="font-size:34px">${eur(r2(wert))}</div>
@@ -807,6 +808,7 @@ function seiteBestand() {
   document.querySelectorAll('[data-art]').forEach(z => z.onclick = () => { f.art = f.art === z.dataset.art ? '' : z.dataset.art; seiteBestand(); });
   document.querySelectorAll('[data-alter]').forEach(z => z.onclick = () => { f.alter = f.alter === z.dataset.alter ? '' : z.dataset.alter; seiteBestand(); });
   document.querySelectorAll('[data-weg]').forEach(b => b.onclick = () => { f[b.dataset.weg] = ''; seiteBestand(); });
+  bereichVerbinden();
   aktionenVerbinden();
 }
 
@@ -1609,13 +1611,32 @@ function samPruefen(j) {
   };
 }
 
+// Die Datei data/sammlung.enc ist verschlüsselt (AES-256-CBC + HMAC-SHA256). Der Schlüssel wird aus dem
+// App-Zugang (Token) abgeleitet, der nur auf deinen eingerichteten Geräten liegt – ohne Token unlesbar.
+// Erzeugt wird die Datei mit werkzeuge/sammlung-hochladen.ps1 (gleiches Verfahren).
+const SAM_SALZ = 'reselling-buch-sammlung-v1', SAM_RUNDEN = 150000;
+const b64Bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function samEntschluesseln(paket, token) {
+  if (!paket || paket.v !== 1 || !paket.iv || !paket.ct || !paket.mac) throw new Error('Format ungültig');
+  const te = new TextEncoder(), sub = crypto.subtle;
+  const basis = await sub.importKey('raw', te.encode(token), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await sub.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode(SAM_SALZ), iterations: SAM_RUNDEN }, basis, 512));
+  const iv = b64Bytes(paket.iv), ct = b64Bytes(paket.ct), mac = b64Bytes(paket.mac);
+  const macKey = await sub.importKey('raw', bits.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const daten = new Uint8Array(iv.length + ct.length); daten.set(iv); daten.set(ct, iv.length);
+  if (!await sub.verify('HMAC', macKey, mac, daten)) throw new Error('Schlüssel passt nicht');
+  const encKey = await sub.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await sub.decrypt({ name: 'AES-CBC', iv }, encKey, ct)));
+}
+
 async function samLaden() {
   if (SAM.status === 'laedt') return;
   SAM.status = 'laedt';
   try {
-    const r = await fetch('data/sammlung.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!S.cfg || !S.cfg.token) throw new Error('Kein Zugang');
+    const r = await fetch('data/sammlung.enc?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    SAM.d = samPruefen(await r.json());
+    SAM.d = samPruefen(await samEntschluesseln(await r.json(), S.cfg.token));
     SAM.status = 'ok';
   } catch (e) {
     SAM.d = null; SAM.status = 'fehler';
@@ -1626,7 +1647,22 @@ async function samLaden() {
 function samAuffrischen() {
   const k = document.getElementById('samKachel');
   if (k) k.outerHTML = samKachel();
-  if (S.seite === 'sammlung' && S.d) seiteSammlung();
+  if (S.seite === 'bestand' && S.d && bestandBereich() === 'privat') seiteSammlung();
+}
+
+// Bestand: Umschalter Gewerblich (Verkaufsbestand) / Privat (Sammlung & Langzeit)
+const bestandBereich = () => (S.filter.bereich === 'privat' ? 'privat' : 'gewerblich');
+function bereichUmschalter() {
+  const b = bestandBereich();
+  return `<div class="segment bereich keindruck"><button data-bereich="gewerblich" class="${b === 'gewerblich' ? 'aktiv' : ''}">💼 Gewerblich</button><button data-bereich="privat" class="${b === 'privat' ? 'aktiv' : ''}">💎 Privat</button></div>`;
+}
+function bereichVerbinden() {
+  document.querySelectorAll('[data-bereich]').forEach(b => b.onclick = () => {
+    if (b.dataset.bereich === bestandBereich()) return;
+    S.filter.bereich = b.dataset.bereich;
+    if (S.filter.bereich === 'privat') samLaden();
+    zeichnen();
+  });
 }
 
 const samTagMonat = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '.' + m[2] + '.' : ''; };
@@ -1643,7 +1679,7 @@ function samKachel() {
     <div class="text klein sam-unter">Sealed ${eur(d.sealed.wert)} · Karten ${eur(d.karten.wert)}</div></div>`;
 }
 
-function samOeffnen() { samLaden(); geheZu('sammlung'); }
+function samOeffnen() { S.filter.bereich = 'privat'; samLaden(); geheZu('bestand'); }
 window.samOeffnen = samOeffnen; window.samLaden = samLaden;
 
 // Liniengraph Gesamtwert über Zeit (ab 2 Einträgen)
@@ -1667,7 +1703,7 @@ function samLinie(L) {
 
 function samZeileSealed(p) {
   const anz = samZahl(p.anzahl) || 0, preis = samZahl(p.preis_stk), wert = samZahl(p.wert);
-  return `<div class="eintrag ohne-av">
+  return `<div class="eintrag ohne-av" data-such="${esc([p.produkt, p.kategorie, p.sprache].join(' ').toLowerCase())}">
     <div class="haupt">${esc(p.produkt)}</div>
     <div class="rechts">${wert !== null ? eur(wert) : '<span class="chip gelb">kein Preis</span>'}</div>
     <div class="unter"><span>${esc(p.kategorie || '')}</span><span>${anz} ×</span>${preis !== null ? `<span>${eur(preis)}/Stk</span>` : '<span class="chip gelb">kein Preis</span>'}</div></div>`;
@@ -1675,7 +1711,7 @@ function samZeileSealed(p) {
 
 function samZeileKarte(p) {
   const anz = samZahl(p.anzahl) || 0, preis = samZahl(p.preis_stk), wert = samZahl(p.wert);
-  return `<div class="eintrag ohne-av">
+  return `<div class="eintrag ohne-av" data-such="${esc([p.karte, p.set, p.nummer, p.sprache].join(' ').toLowerCase())}">
     <div class="haupt">${esc(p.karte)}</div>
     <div class="rechts">${preis === null || wert === null ? '<span class="chip gelb">kein Preis</span>' : eur(wert)}</div>
     <div class="unter"><span>${esc(p.set || '')}</span>${p.nummer ? `<span>#${esc(p.nummer)}</span>` : ''}${p.sprache ? `<span class="chip">${esc(p.sprache)}</span>` : ''}
@@ -1684,10 +1720,12 @@ function samZeileKarte(p) {
 
 function seiteSammlung() {
   const d = SAM.d;
-  const kopf = `<p class="klein" style="margin:2px 0 0"><a href="#" onclick="geheZu('start');return false">‹ Start</a></p><h1>💎 Sammlung &amp; Langzeit</h1>`;
+  const kopf = `<div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}</div>
+    <p class="leise klein" style="margin:-8px 0 12px">Privat: deine Sammlung &amp; Sealed-Langzeitbestand – zählt nicht zum Verkaufsbestand.</p>`;
   if (!d) {
-    inhalt().innerHTML = kopf + `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Datei <b>data/sammlung.json</b> fehlt oder konnte nicht geladen werden.' : 'Lade …'}</div>
+    inhalt().innerHTML = kopf + `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Sammlung ist noch nicht hochgeladen oder konnte nicht geladen werden.' : 'Lade …'}</div>
       ${SAM.status === 'fehler' ? '<div class="knopfleiste" style="justify-content:center"><button class="knopf zwei klein" onclick="samLaden()">Erneut versuchen</button></div>' : ''}</div>`;
+    bereichVerbinden();
     return;
   }
   const V = d.verlauf;
@@ -1728,7 +1766,18 @@ function seiteSammlung() {
       <div class="segment"><button data-samtab="sealed" class="${tab === 'sealed' ? 'aktiv' : ''}">Sealed · ${d.sealed.pos.length}</button><button data-samtab="karten" class="${tab === 'karten' ? 'aktiv' : ''}">Karten · ${d.karten.pos.length}</button></div>
       ${d.sheetUrl ? '<button class="knopf zwei klein" id="samListe" style="margin-left:auto">Komplette Liste öffnen ↗</button>' : ''}
     </div>
-    ${liste}`;
+    <div class="filter keindruck"><input id="samSuche" type="search" placeholder="${tab === 'sealed' ? 'Produkt suchen …' : 'Karte, Set oder Nummer suchen …'}" value="${esc(SAM.suche || '')}"></div>
+    <div id="samListeBox">${liste}<div class="leer" id="samNichts" hidden>Nichts gefunden.</div></div>`;
+  bereichVerbinden();
+  const filtern = () => {
+    const s = (SAM.suche || '').trim().toLowerCase(), box = $('#samListeBox');
+    let treffer = 0;
+    box.querySelectorAll('.eintrag[data-such]').forEach(e => { const ok = !s || e.dataset.such.includes(s); e.hidden = !ok; if (ok) treffer++; });
+    box.querySelectorAll('.sam-gruppe').forEach(g => { g.hidden = !g.querySelector('.eintrag:not([hidden])'); });
+    $('#samNichts').hidden = treffer > 0;
+  };
+  $('#samSuche').oninput = e => { SAM.suche = e.target.value; filtern(); };
+  filtern();
   document.querySelectorAll('[data-samtab]').forEach(b => b.onclick = () => { SAM.tab = b.dataset.samtab; seiteSammlung(); });
   const btn = $('#samListe'); if (btn) btn.onclick = () => window.open(d.sheetUrl, '_blank', 'noopener');
 }
