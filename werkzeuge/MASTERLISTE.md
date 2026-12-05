@@ -7,7 +7,8 @@ Keine Excel-Kopien, kein Abgleich mehr. (Der frühere Abgleich – ABGLEICH.md �
 
 - Gewerblich = alles, was über eBay/Cardmarket verkauft wird (EX-Karten, 151C, neu erfasste Verkaufskarten).
 - Privat = Sammlung und Sealed-Langzeitbestand. Lukas sagt bei jeder Runde, was es ist.
-- Jede Zeile hat eine feste ID (GK-/GS-/PK-/PS-0001 …). Formel-Spalten (Marktwert, Bundle-Check, EK gesamt) nie von Hand schreiben.
+- Jede Zeile hat eine feste Artikelnummer (GK-/GS-/PK-/PS-0001 …). Sie wird NIE doppelt vergeben (Zähler im Script,
+  auch nach Löschen nicht wiederverwendet). Diese Nummer kommt bei eBay als **SKU** ins Angebot. Formel-Spalten (Marktwert, Bundle-Check, EK gesamt) nie von Hand schreiben.
 - Gewerbliche Ware aus Einkäufen mit Rechnung steht weiter im Reiter `Bestand` (Buchhaltung, Artikel-ID A-…) – das ist NICHT die Masterliste.
 
 ## Schnittstelle (Apps Script, Datei Buchhaltung.gs, Code-Kopie: werkzeuge/apps-script/Bestand.gs)
@@ -37,3 +38,11 @@ Den Token nie auslesen oder ausgeben. Aus javascript_tool nur kurze Zusammenfass
 ### Preis-Update (wöchentlich / „Preise checken“)
 Liste lesen, für jede Zeile mit Cardmarket-Pfad (nicht „manuell“) den Preis holen, alle Änderungen mit EINEM `bestandMehrere`
 schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung zum letzten Verlauf, 3 größte Bewegungen.
+
+## Verkäufe ↔ Bestand (seit 05.12.2026, Script v18, App v23)
+- Bei jedem Lauf (eBay/Cardmarket-Abruf) ordnet `bestandVerkaeufeZuordnen_` neue Verkäufe den gewerblichen Masterlisten-Zeilen zu:
+  zuerst über die SKU (= Artikelnummer), sonst über den Namen (Karte + Nummer bzw. Produkt), nur wenn eindeutig.
+  Zuordnung landet im Reiter „Zuordnung“ (EK = Anzahl × EK/Stk), Anzahl in der Masterliste sinkt, bei 0 → eBay-Status „verkauft“.
+- Einkaufs-Artikel (E-…) ordnet wie bisher `ekAktualisieren_` zu (SKU oder Suchbegriff).
+- Nicht zuordenbar → in der App rot „Bitte zuordnen“ mit den 3 wahrscheinlichsten Artikeln als Knöpfe (API `zuordnen` bzw. `bestandZuordnen`).
+- Manuelles Entfernen einer Zuordnung bucht die Masterlisten-Anzahl NICHT zurück – dann Anzahl in der App korrigieren.

@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -410,12 +410,43 @@ const verkaufStatus = v => /Storniert/.test(v.status) ? ['aus', 'storniert'] : /
 function zeileVerkauf(v) {
   const cm = v.plattform === 'Cardmarket', st = verkaufStatus(v);
   const fehlt = v.ek === null && aktiv(v) && v.datum >= S.d.buchAb && v.status !== 'Unbezahlt';
-  return `<div class="vz klickbar ${v.status === 'Storniert' ? 'storno' : ''}" data-verkauf="${esc(v.id)}">
+  const vs = fehlt ? verkaufVorschlaege(v) : [];
+  return `<div class="vz klickbar ${v.status === 'Storniert' ? 'storno' : ''} ${fehlt ? 'vz-offen' : ''}" data-verkauf="${esc(v.id)}">
     <div class="avatar klein ${cm ? 'av-cm' : 'av-eb'}">${cm ? 'CM' : 'eB'}</div>
     <div class="vz-mitte"><div class="vz-titel" title="${esc(v.artikel)}">${esc(v.artikel)}</div>
       <div class="vz-unter">${dt(v.datum)} · ${esc(v.konto)}<span class="punkt-st ${st[0]}"></span>${esc(st[1])}${v.privat ? ' · 🏠 privat' : ''}${fehlt ? ' · <b class="warn-text">EK fehlt</b>' : ''}</div></div>
     <div class="vz-rechts"><b>${eur(umsatzVon(v))}</b>${v.gewinn !== null && aktiv(v) ? `<div class="klein ${v.gewinn >= 0 ? 'plus' : 'minus'}">${v.gewinn >= 0 ? '+' : ''}${eur(v.gewinn)}</div>` : ''}</div>
+    ${fehlt ? `<div class="vz-vorschlag"><b class="warn-text">Bitte zuordnen:</b> ${vs.length ? vs.map(k => `<button class="chip" data-vorschlag="${esc(v.id)}|${k.typ}|${esc(k.id)}" title="${esc(k.name)}">${esc(k.kurz)}</button>`).join('') : '<span class="leise klein">kein Vorschlag –</span>'}
+      <button class="chip" data-zuordnen="${esc(v.id)}">Andere …</button></div>` : ''}
   </div>`;
+}
+
+// Vorschläge: die 3 wahrscheinlichsten Artikel aus Einkauf (E-…) und Masterliste (GK-/GS-…) für einen Verkauf
+function verkaufVorschlaege(v) {
+  const L = [];
+  imBestand().forEach(b => L.push({ typ: 'buch', id: b.id, name: b.produkt, kurz: b.produkt.replace(/^Pokémon\s+/i, '').slice(0, 40) + ' · ' + b.id, s: aehnlich(v.artikel, b.produkt + ' ' + (b.suchbegriff || '')) }));
+  if (SAM.d) {
+    SAM.d.ex.filter(p => p.id && (Number(p.anzahl) || 0) > 0).forEach(p => {
+      const nr = String(p.nummer || '').split('/')[0].replace(/^0+/, '');
+      const bonus = nr && new RegExp('(^|[^0-9])0*' + nr + '([^0-9]|$)').test(v.artikel) ? 0.5 : 0;
+      L.push({ typ: 'master', id: p.id, name: p.karte + ' ' + (p.nummer || '') + ' ' + (p.set || ''), kurz: p.karte + ' ' + (p.nummer || '') + (p.box ? ' (Box ' + p.box + ')' : '') + ' · ' + p.id, s: aehnlich(v.artikel, p.karte + ' ' + (p.set || '')) + bonus });
+    });
+    SAM.d.gewS.filter(p => p.id && (Number(p.anzahl) || 0) > 0).forEach(p => L.push({ typ: 'master', id: p.id, name: p.produkt, kurz: p.produkt.slice(0, 40) + ' · ' + p.id, s: aehnlich(v.artikel, p.produkt) }));
+  }
+  return L.filter(k => k.s >= 0.34).sort((a, b) => b.s - a.s).slice(0, 3);
+}
+async function vorschlagZuordnen(wert) {
+  const [verkaufId, typ, id] = wert.split('|'), v = S.d.V.find(x => x.id === verkaufId);
+  const m = v && v.artikel.match(/^(\d+)x /), menge = m ? Number(m[1]) : 1;
+  if (!confirm('Verkauf „' + (v ? v.artikel : verkaufId) + '“ (' + menge + ' Stk) dem Artikel ' + id + ' zuordnen?')) return;
+  try {
+    document.body.style.cursor = 'progress';
+    if (typ === 'buch') await api('zuordnen', { verkaufId, artikelId: id, menge });
+    else await api('bestandZuordnen', { verkaufId, id, menge });
+    toast('Zugeordnet: ' + id);
+    await laden(); SAM.status = 'leer'; INV_CACHE = null; samLaden();
+  } catch (e) { toast('Fehler: ' + e.message); }
+  finally { document.body.style.cursor = ''; }
 }
 // Gleiche Artikel (gleicher Titel, Konto, Status) werden zu einer aufklappbaren Zeile „n×“ zusammengefasst
 let GRUPPE_NR = 0;
@@ -531,6 +562,7 @@ function aktionenVerbinden() {
     verkaufDialog(k.dataset.verkauf);
   });
   document.querySelectorAll('[data-zuordnen]').forEach(b => b.onclick = () => zuordnenDialog(b.dataset.zuordnen));
+  document.querySelectorAll('[data-vorschlag]').forEach(b => b.onclick = e => { e.stopPropagation(); vorschlagZuordnen(b.dataset.vorschlag); });
   document.querySelectorAll('[data-porto]').forEach(b => b.onclick = () => portoDialog(b.dataset.porto));
   document.querySelectorAll('[data-artikel]').forEach(b => b.onclick = () => artikelDialog(b.dataset.artikel));
 }

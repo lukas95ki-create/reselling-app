@@ -394,3 +394,8 @@ div.et-bild { height: 120px; display: grid; place-items: center; color: var(--le
 .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; }
 .inv-privat { margin-top: 14px; }
 .inv-privat .diagramm { margin-top: 8px; }
+
+/* Verkauf ohne Zuordnung (v23) */
+.vz.vz-offen { border-left: 4px solid #d93025; background: color-mix(in srgb, #d93025 6%, transparent); }
+.vz-vorschlag { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
+.vz-vorschlag .chip { cursor: pointer; border: 1px solid var(--linie); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
