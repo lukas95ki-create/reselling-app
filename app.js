@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -1612,7 +1612,8 @@ function samPruefen(j) {
   return {
     stand: String(j.stand || ''), sheetUrl: /^https?:\/\//.test(j.sheet_url || '') ? j.sheet_url : '',
     gesamt,
-    sealed: { wert: wertS, ekBekannt: samZahl(sealed.ek_bekannt), pos: posS },
+    sealed: { wert: wertS, pos: posS, ekBekannt: posS.length === alleS.length ? samZahl(sealed.ek_bekannt)
+      : r2(posS.reduce((s, p) => s + (samZahl(p.ek_stk) !== null ? (samZahl(p.anzahl) || 0) * samZahl(p.ek_stk) : 0), 0)) },
     karten: { wert: wertK, pos: posK },
     // Verlauf: bevorzugt den Privatwert (Feld "privat"), sonst "gesamt"
     verlauf: (Array.isArray(j.verlauf) ? j.verlauf : []).filter(v => v && v.datum && samZahl(v.privat !== undefined ? v.privat : v.gesamt) !== null)
