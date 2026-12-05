@@ -1,0 +1,32 @@
+# Umbau: Masterliste in die Google-Tabelle (Stand / Fortschritt)
+
+Von Lukas am 05.12.2026 freigegeben. Wer weitermacht (Chat-Claude, Claude Code, geplante Aufgabe): hier abhaken und committen.
+
+Ziel: EINE Bestandsliste (Masterliste) in Lukas' Google-Tabelle (Apps-Script-Projekt „Verkaufsübersicht“,
+Tabelle https://docs.google.com/spreadsheets/d/1KyVQOWu0BCXYFRbLANYOz2Inuw-FLKVzBUUpGycczIQ/edit).
+Reiter: Bestand-Übersicht, Gewerblich Karten, Gewerblich Sealed, Privat Karten, Privat Sealed, Bestand-Verlauf.
+Die App liest/ändert die Reiter direkt über die bestehende API (Token). Kein Laptop-Abgleich mehr.
+
+Zugang für Claude: nur über Lukas' Chrome (Claude in Chrome). Die Cloud erreicht Google nicht.
+Code-Änderungen am Apps Script: im Editor (Monaco-Modelle), speichern, dann Bereitstellung BEARBEITEN → neue Version
+(gleiche Web-App-URL behalten!). Backup = Apps-Script-Projektverlauf / alte Bereitstellungsversion.
+
+## Schritte
+- [x] 1. Masterliste als xlsx bauen (05.12., Sitzung: /home/claude/master/Masterliste.xlsx; Summen privat 11.278,50 €, gewerblich 1.684,60 €) (Daten: Claude-Tabelle/Excel-Kopie + EX-Karten-Liste), Spalten siehe unten
+- [ ] 2. In die Google-Tabelle bringen. Datei → Importieren geht NICHT (Picker-iframe, kein Upload möglich).
+        Weg: data/import-einmalig.enc (AES-GCM, Schlüssel nur in der Chat-Sitzung /home/claude/master/schluessel-import.txt)
+        im Apps-Script-Editor per JS von raw.githubusercontent.com laden, entschlüsseln, `bestandEinrichten(daten)` ausführen.
+        Danach data/import-einmalig.enc aus dem Repo entfernen. Ist der Schlüssel weg: Masterliste neu bauen und neu verschlüsseln.
+- [~] 3. Apps Script (Entwurf fertig: werkzeuge/apps-script/Bestand.gs; fehlt: in Projekt einfügen + in api_ verdrahten): Aktionen `bestandListe` (lesen), `bestandZeile` (ändern/neu/löschen per ID), `bestandMehrere` (viele Zeilen)
+- [ ] 4. Neue Version bereitstellen (gleiche URL), mit App-Token testen
+- [ ] 5. App: Sammlung/EX aus der API statt data/sammlung.enc; Ändern/Löschen/Hinzufügen direkt speichern (statt Claude-Link)
+- [ ] 6. Alte Wege abschalten: geplante Aufgabe „TCG-Abgleich“ pausieren, Preis-Update-Aufgabe auf Google-Tabelle umstellen,
+        Excel-Listen auf dem Laptop ins _Archiv, Verknüpfung zur Google-Tabelle auf den Desktop, CLAUDE.md/ABGLEICH.md/Skills anpassen
+- [ ] 7. Gegenprüfen: Summen Tabelle = App, Lukas zeigen
+
+## Spalten
+Karten (alle Karten-Reiter): ID, Karte, Set, Set-Code, Nummer, Sprache, Zustand, Seltenheit, Anzahl, Box, EK/Stk,
+Marktpreis/Stk, Marktwert (Formel), Bundle-Check (Formel), eBay-Status, Notiz, Bild (Link), SKU, Erfasst am, Preis-Stand,
+Details, Kartencode, Cardmarket-Pfad, Sprach-ID
+Sealed: ID, Produkt, Kategorie, Sprache, Anzahl, EK/Stk, Marktpreis/Stk, Marktwert (Formel), EK gesamt (Formel),
+eBay-Status, Notiz, Cardmarket-Pfad, Sprach-ID
