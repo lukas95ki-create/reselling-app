@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -750,6 +750,9 @@ function artikelDialog(id) {
   const st = S.d.e.bestandStatus || ['Bestellt', 'Auf Lager', 'Gelistet', 'Verkauft', 'Privat', 'Defekt', 'Retoure'];
   const mw = marktwertVon(b), tage = tageIm(b), stufe = b.rest > 0 ? alterStufe(b) : null;
   const tipp = stufe && stufe.st !== 'gut' ? (mw ? `Für ca. <b>${eur(r2(Math.max(b.ekStueck * 1.05, mw * 0.92)))}</b> pro Stück anbieten – knapp unter Marktwert, über EK – und Kapital frei machen.` : 'Marktwert eintragen und Preis prüfen.') : '';
+  // alle Einkaufszeilen mit demselben Produkt, die noch im Bestand sind (älteste zuerst)
+  const gruppe = imBestand().filter(x => invNorm(x.produkt) === invNorm(b.produkt)).sort((x, y) => (x.datum || 0) - (y.datum || 0));
+  const rest = gruppe.reduce((a, x) => a + x.rest, 0);
   const verk = S.d.Z.filter(z => z.artikelId === id && z.menge > 0).map(z => ({ z, v: S.d.V.find(v => v.id === z.verkaufId) })).filter(x => x.v);
   dialog(`<h2 style="margin-top:0">${esc(b.produkt)}</h2>
     <div class="klein leise">${esc(b.id)} · gekauft ${dt(b.datum)} (${tage} Tage) · ${b.menge} Stk · EK ${eur(b.ekStueck)}/Stk · verkauft ${b.verkauft}</div>
@@ -765,8 +768,11 @@ function artikelDialog(id) {
         href="https://www.ebay.de/sch/i.html?_nkw=${encodeURIComponent(b.produkt.replace(/[–()]/g, ' '))}&LH_Sold=1&LH_Complete=1">eBay: verkaufte Preise ansehen</a></div></div>
     <label>Notiz</label><input id="aNotiz" value="${esc(b.notiz)}">
     <div class="knopfleiste"><button class="knopf" id="aOk">Speichern</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>
-    ${b.rest > 0 ? `<div class="klein leise" style="margin-top:14px">Aus dem gewerblichen Bestand nehmen:</div>
-    <div class="knopfleiste"><button class="knopf zwei klein" id="aPrivat">💎 Gehört in meine Sammlung</button><button class="knopf zwei klein" id="aWeg">🗑️ Nicht mehr da</button></div>` : ''}`,
+    ${rest > 0 ? `<div class="karte" style="margin-top:14px;padding:12px">
+      <div><b>Aus dem gewerblichen Bestand nehmen</b> <span class="klein leise">(${rest} Stk auf Lager${gruppe.length > 1 ? ', ' + gruppe.length + ' Einkaufszeilen' : ''})</span></div>
+      <div class="reihe"><div><label>Anzahl</label><select id="aRausAnz">${Array.from({ length: rest }, (_, i) => `<option value="${i + 1}" ${i + 1 === rest ? 'selected' : ''}>${i + 1}${i + 1 === rest ? ' (alle)' : ''}</option>`).join('')}</select></div>
+        <div><label>Grund</label><select id="aRausGrund"><option value="weg">Nicht mehr da (geöffnet / weg)</option><option value="sammlung">In meine Sammlung</option></select></div></div>
+      <div class="knopfleiste"><button class="knopf zwei" id="aRaus">Rausnehmen</button></div></div>` : ''}`,
   box => {
     $('#aSku', box).onclick = async () => {
       try { await navigator.clipboard.writeText(b.id); toast('SKU kopiert: ' + b.id + ' – bei eBay ins Feld „SKU“ einfügen'); }
@@ -775,9 +781,34 @@ function artikelDialog(id) {
     const felder = status => ({ produkt: $('#aProd', box).value, suchbegriff: $('#aSuch', box).value, status: status || $('#aStat', box).value,
       lagerort: $('#aOrt', box).value, notiz: $('#aNotiz', box).value, marktwert: $('#aMarkt', box).value });
     $('#aOk', box).onclick = () => speichern('artikelAendern', { artikelId: id, felder: felder() }, 'Gespeichert');
-    // Status "Privat" bzw. "Verkauft" nimmt den Artikel aus dem gewerblichen Bestand (siehe imBestand)
-    const p = $('#aPrivat', box); if (p) p.onclick = () => { if (confirm('„' + b.produkt + '“ aus dem gewerblichen Bestand nehmen (Status „Privat“)?')) speichern('artikelAendern', { artikelId: id, felder: felder('Privat') }, 'Aus gewerblichem Bestand genommen'); };
-    const w = $('#aWeg', box); if (w) w.onclick = () => { if (confirm('„' + b.produkt + '“ ist nicht mehr da? Wird aus dem Bestand genommen (Status „Verkauft“).')) speichern('artikelAendern', { artikelId: id, felder: Object.assign(felder('Verkauft'), { notiz: ($('#aNotiz', box).value ? $('#aNotiz', box).value + ' · ' : '') + 'nicht mehr da (' + dt(new Date()) + ')' }) }, 'Aus Bestand genommen'); };
+    // Teilmenge aus dem gewerblichen Bestand nehmen: verteilt auf die Einkaufszeilen (älteste zuerst), Status „Privat“
+    const raus = $('#aRaus', box);
+    if (raus) raus.onclick = async () => {
+      const anzahl = Number($('#aRausAnz', box).value), grund = $('#aRausGrund', box).value;
+      const text = grund === 'sammlung' ? 'in deine Sammlung (Privat Sealed) übernehmen' : 'als „nicht mehr da“ austragen';
+      if (!confirm(anzahl + ' × „' + b.produkt + '“ aus dem gewerblichen Bestand nehmen und ' + text + '?')) return;
+      const notiz = (grund === 'sammlung' ? 'in Sammlung übernommen' : 'nicht mehr da / geöffnet') + ' (' + dt(new Date()) + ')';
+      try {
+        document.body.style.cursor = 'progress';
+        let offen = anzahl, ekSumme = 0;
+        for (const x of gruppe) {
+          if (offen <= 0) break;
+          const n = Math.min(offen, x.rest); ekSumme += n * (x.ekStueck || 0);
+          await api('artikelTeilen', { artikelId: x.id, anzahl: n, status: 'Privat', notiz });
+          offen -= n;
+        }
+        if (grund === 'sammlung') {
+          const ek = r2(ekSumme / anzahl), mw = marktwertVon(b);
+          await api('bestandMehrere', { aenderungen: [{ blatt: 'Privat Sealed', neu: { 'Produkt': b.produkt, 'Kategorie': b.kategorie || '',
+            'Sprache': invSpracheAusName(b.produkt), 'Anzahl': anzahl, 'EK/Stk': ek || '', 'Marktpreis/Stk': mw !== null && mw !== undefined ? mw : '',
+            'Notiz': 'aus Einkauf ' + gruppe.map(x => x.id).join(', ') } }] });
+          SAM.status = 'leer'; INV_CACHE = null; samLaden();
+        }
+        dialogZu(); toast(anzahl + ' Stk aus dem Bestand genommen');
+        await laden();
+      } catch (e) { toast('Fehler: ' + e.message); }
+      finally { document.body.style.cursor = ''; }
+    };
   });
 }
 

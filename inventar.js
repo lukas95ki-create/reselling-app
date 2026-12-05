@@ -79,12 +79,17 @@ function invDaten() {
   const L = [];
   // Gewerblich: Verkaufstabelle
   const buch = S.d ? imBestand() : [];
-  buch.forEach(b => {
-    const kat = invKatBuch(b.produkt), mw = marktwertVon(b);
+  // Gleiche Produkte (z. B. aus mehreren Einkaufszeilen) als EIN Eintrag zeigen
+  const buchGruppen = {};
+  buch.forEach(b => { const k = invNorm(b.produkt); (buchGruppen[k] = buchGruppen[k] || []).push(b); });
+  Object.values(buchGruppen).forEach(G => {
+    const b = G[0], kat = invKatBuch(b.produkt), mw = marktwertVon(b), anzahl = G.reduce((a, x) => a + x.rest, 0);
+    const ekSumme = G.reduce((a, x) => a + x.rest * (x.ekStueck || 0), 0), alleEk = G.every(x => x.ekStueck);
     L.push({ id: 'b:' + b.id, quelle: 'buch', bereich: 'gewerblich', kat, unter: kat === 'karten' ? invUnter(b.produkt, '', '', '') : '',
-      name: b.produkt, set: invSetAusName(b.produkt), code: '', sprache: invSpracheAusName(b.produkt), anzahl: b.rest,
-      preis: mw !== null && mw !== undefined ? mw : null, ek: b.ekStueck || null, boxen: b.lagerort ? [String(b.lagerort)] : [],
-      tage: tageIm(b), artikelId: b.id, bundleNein: false, such: [b.id, b.suchbegriff].join(' ') });
+      name: b.produkt, set: invSetAusName(b.produkt), code: '', sprache: invSpracheAusName(b.produkt), anzahl,
+      preis: mw !== null && mw !== undefined ? mw : null, ek: alleEk && anzahl ? r2(ekSumme / anzahl) : (b.ekStueck || null),
+      boxen: [...new Set(G.map(x => x.lagerort).filter(Boolean).map(String))], tage: Math.max(...G.map(x => tageIm(x) || 0)),
+      artikelId: b.id, artikelIds: G.map(x => x.id), bundleNein: false, such: G.map(x => [x.id, x.suchbegriff].join(' ')).join(' ') });
   });
   const buchNamen = buch.map(b => invNorm(b.produkt));
   if (SAM.d) {
