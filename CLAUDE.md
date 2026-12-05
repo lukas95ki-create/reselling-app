@@ -35,3 +35,13 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 Cardmarket: nur private Verkäufer aus Deutschland, passende Sprache, Einzelkarten min. Near Mint,
 Marktpreis = Median der 5 günstigsten. Zu wenige DE-Angebote → EU, Notiz „EU-Verkäufer“. Kein 30-Tage-Schnitt/Trend.
 Nicht auf Cardmarket → eBay verkaufte Angebote. Cardmarket-Pfad „manuell“ = Preis von Lukas, nie automatisch ändern.
+
+## Weitere Werkzeuge von Lukas (nicht vergessen!)
+- **Kartenbild-Finder** (Repo `lukas95ki-create/kartenbild-finder`): holt Kartenbilder (Vorder-/Rückseite) von pokezentrum.de
+  (mit Erlaubnis). Quelle für Bilder von Einzelkarten-Angeboten.
+- **Einzelkarten-Angebotsbilder**: Hintergrund mit offiziellem Set-Logo oben (Logos liefert Lukas), darunter Vorder- und Rückseite.
+- **Titelbild-Stil** (Sealed/Bundles): 1600×1600 PNG, dunkler Verlauf, goldener Rahmen, roter Titel, Pillen
+  „✓ ORIGINAL POKÉMON KARTEN“ / „✓ SICHERER VERSAND AUS DEUTSCHLAND“, Varianten 1×/3×/5×/10×.
+- **eBay einstellen**: über Lukas' Chrome (Claude in Chrome, er ist eingeloggt). Angebote vorher als Liste zeigen,
+  nach seinem einmaligen „ja“ einstellen. Viele Angebote → Upload-Datei im Seller Hub. Titel/Beschreibung komplett Deutsch,
+  deutsche Kartennamen prüfen, Unsicheres markieren. Bundles: keine Karte über 0,50 € (Bundle-Check).
