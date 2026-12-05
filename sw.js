@@ -1,6 +1,6 @@
 // Offline-Cache für die App-Hülle. Daten kommen immer frisch von der Schnittstelle.
-const CACHE = 'reselling-v18';
-const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'reselling-v19';
+const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'inventar.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting()));

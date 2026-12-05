@@ -3,8 +3,12 @@ param(
   [string]$Quelle = 'C:\Users\HP\Desktop\TCG\sammlung.json',
   # Zugang (Token + URL) der Verkaufsuebersicht - derselbe wie in der App
   [string]$Zugang = (Join-Path $env:USERPROFILE '.claude\skills\einkauf-eintragen\zugang.json'),
+  # EX-Karten (gewerblich): Excel-Liste, Blatt "Bestand" - wird mit in die verschluesselte Datei gepackt
+  [string]$Karten = 'C:\Users\HP\Desktop\TCG\Bestandslisten\Bestandsliste-Karten.xlsx',
   # Nur verschluesseln, nicht committen/pushen
-  [switch]$OhnePush
+  [switch]$OhnePush,
+  # Auch hochladen, wenn sich nichts geaendert hat
+  [switch]$Immer
 )
 # Verschluesselt die Sammlung und legt sie als data/sammlung.enc ins Repo der App.
 # Verfahren (muss zu app.js passen): PBKDF2-SHA256(Token, Salz, 150000) -> 64 Byte;
@@ -19,8 +23,39 @@ if (-not (Test-Path $Zugang)) { throw "Zugang fehlt: $Zugang" }
 $token = (Get-Content $Zugang -Raw -Encoding UTF8 | ConvertFrom-Json).token
 if (-not $token) { throw 'Kein Token im Zugang gefunden.' }
 
-$jsonText = [IO.File]::ReadAllText($Quelle, [Text.Encoding]::UTF8)
-$null = $jsonText | ConvertFrom-Json   # bricht ab, wenn die Datei kein gueltiges JSON ist
+$daten = [IO.File]::ReadAllText($Quelle, [Text.Encoding]::UTF8) | ConvertFrom-Json   # bricht ab, wenn kein gueltiges JSON
+
+# EX-Karten aus der Excel-Liste (Spalten siehe Kopfzeile: A Sprache, B Karte, C Set, D Bestand, E Box, F Kartencode,
+# G Seltenheit, J Zustand, M EK/Stk, O Erfasst am, Q SKU, S Set-Code, T Kartennr., U Marktpreis/Stk, V Marktwert, W Bereich, Y Bundle-Check)
+if ($Karten -and (Test-Path -LiteralPath $Karten)) {
+  $zeilen = & (Join-Path $PSScriptRoot 'xlsx-lesen.ps1') -Datei $Karten -Blatt 'Bestand'
+  $zahl = { param($v) if ($v -is [double]) { $v } elseif ("$v".Trim() -ne '') { $x = 0.0; if ([double]::TryParse(("$v".Trim() -replace ',', '.'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$x)) { $x } else { $null } } else { $null } }
+  $datum = { param($v) if ($v -is [double]) { [DateTime]::FromOADate($v).ToString('yyyy-MM-dd') } elseif ("$v" -match '^(\d{1,2})\.(\d{1,2})\.(\d{4})') { '{0}-{1:00}-{2:00}' -f $Matches[3], [int]$Matches[2], [int]$Matches[1] } else { $null } }
+  $pos = foreach ($z in $zeilen) {
+    if ($z._zeile -lt 2 -or -not "$($z.B)".Trim()) { continue }
+    $anz = & $zahl $z.D; if (-not $anz) { continue }
+    [ordered]@{
+      sprache = "$($z.A)".Trim(); karte = "$($z.B)".Trim(); set = "$($z.C)".Trim(); set_code = "$($z.S)".Trim()
+      code = "$($z.F)".Trim(); nummer = "$($z.T)".Trim(); anzahl = $anz; box = "$($z.E)".Trim()
+      seltenheit = "$($z.G)".Trim(); zustand = "$($z.J)".Trim(); ek_stk = (& $zahl $z.M); preis_stk = (& $zahl $z.U)
+      wert = (& $zahl $z.V); bereich = $(if ("$($z.W)".Trim()) { "$($z.W)".Trim().ToLower() } else { 'gewerblich' })
+      bundle = "$($z.Y)".Trim(); erfasst = (& $datum $z.O); sku = "$($z.Q)".Trim()
+    }
+  }
+  $pos = @($pos)
+  $daten | Add-Member -NotePropertyName ex_karten -Force -NotePropertyValue ([ordered]@{
+    stand = (Get-Item -LiteralPath $Karten).LastWriteTime.ToString('yyyy-MM-dd'); positionen = $pos })
+  Write-Output ("EX-Karten: {0} Zeilen, {1} Stk" -f $pos.Count, (($pos | ForEach-Object { $_.anzahl }) | Measure-Object -Sum).Sum)
+} else { Write-Output "EX-Karten-Liste nicht gefunden, wird uebersprungen: $Karten" }
+
+$jsonText = $daten | ConvertTo-Json -Depth 8 -Compress
+
+# Nur hochladen, wenn sich der Inhalt geaendert hat (Pruefsumme lokal, nicht im Repo)
+$merker = Join-Path $repo 'data\.letzter-stand'
+$hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($jsonText))).Replace('-', '')
+if (-not $Immer -and -not $OhnePush -and (Test-Path $merker) -and ((Get-Content $merker -Raw).Trim() -eq $hash) -and (Test-Path $ziel)) {
+  Write-Output 'Keine Aenderung seit dem letzten Hochladen.'; return
+}
 
 $utf8 = New-Object Text.UTF8Encoding $false
 $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes(
@@ -53,5 +88,6 @@ try {
   git commit -q -m "Sammlung aktualisiert (verschluesselt)" -- data/sammlung.enc
   git push -q origin main
   if ($LASTEXITCODE -ne 0) { throw 'Push fehlgeschlagen.' }
+  Set-Content -Path $merker -Value $hash -Encoding ASCII
   Write-Output 'Hochgeladen. Die App zeigt den neuen Stand in ca. 1 Minute.'
 } finally { Pop-Location }

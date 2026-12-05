@@ -359,3 +359,38 @@ div.et-bild { height: 120px; display: grid; place-items: center; color: var(--le
 .bestand-kopf h1 { margin: 0; }
 .segment.bereich button { padding: 8px 14px; font-weight: 600; }
 .eintrag[hidden], .sam-gruppe[hidden] { display: none; }
+
+/* Bestand: Übersicht mit Kategorien + Filtern */
+.inv-kats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 14px 0 12px; }
+@media (min-width: 760px) { .inv-kats { grid-template-columns: repeat(3, 1fr); } }
+.inv-kat { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; gap: 0 10px; align-items: center; text-align: left;
+  background: var(--flaeche); border: 1px solid var(--linie); border-radius: 16px; padding: 11px 12px; cursor: pointer; box-shadow: var(--schatten); color: var(--text); }
+.inv-kat .ic { grid-row: 1 / 4; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 17px;
+  background: color-mix(in srgb, var(--akzent) 14%, transparent); }
+.inv-kat .n { font-size: 12.5px; color: var(--text-2); font-weight: 600; line-height: 1.25; }
+.inv-kat b { font-size: 16px; letter-spacing: -.3px; }
+.inv-kat .klein { color: var(--leise); }
+.inv-kat.aktiv { border-color: var(--akzent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--akzent) 35%, transparent); }
+.inv-kat.aktiv .ic { background: var(--akzent); }
+.inv-kat.leer { opacity: .45; }
+.inv-filter { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.inv-reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.inv-reihe select:last-child:nth-child(3) { grid-column: 1 / -1; }
+@media (min-width: 760px) { .inv-reihe { grid-template-columns: repeat(3, 1fr); } .inv-reihe select:last-child:nth-child(3) { grid-column: auto; } }
+.inv-filter .chipleiste { margin-bottom: 0; }
+.inv-preis { align-self: flex-start; }
+.inv-aktiv { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; }
+.chip-x { border: 0; background: color-mix(in srgb, var(--akzent) 16%, transparent); color: var(--akzent); font-weight: 600; font-size: 12.5px;
+  border-radius: 999px; padding: 6px 11px; cursor: pointer; }
+.chip-x span { margin-left: 2px; opacity: .8; }
+.link-knopf { border: 0; background: none; color: var(--akzent); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 6px 4px; }
+.inv-info { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin: 2px 2px 8px; }
+.inv-zeile .haupt { white-space: normal; }
+.inv-zeile .unter { gap: 4px 8px; }
+.inv-zeile .inv-zahlen { margin-top: 3px; color: var(--text-2); }
+.inv-zeile .inv-zahlen b { color: var(--text); }
+.inv-rot { box-shadow: inset 4px 0 0 var(--krit), var(--schatten); }
+.flagge { font-size: 15px; line-height: 1; }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; }
+.inv-privat { margin-top: 14px; }
+.inv-privat .diagramm { margin-top: 8px; }

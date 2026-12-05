@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -344,14 +344,12 @@ function seiteStart() {
   const k = jahresZahlen(j);
   const offen = ohneEk();
   const lager = imBestand();
-  const kapital = lager.reduce((s, b) => s + b.rest * b.ekStueck, 0);
   const monat = iso().slice(0, 7);
   const km = S.d.V.filter(v => v.monat === monat && aktiv(v));
   const erlV = erledigtListe(), versenden = zuVersenden().filter(v => !erlV[v.id]);
   const gebuehren = k.V.reduce((s, v) => s + (v.gebuehren || 0), 0);
   const zuletzt = S.d.V.slice().sort((a, b) => b.datum - a.datum).slice(0, 5);
   const dia = monatsDiagramm(j);
-  const marktwert = lager.reduce((s, b) => s + b.rest * (marktwertVon(b) || b.ekStueck), 0);
   const alt = ladenhueter();
   inhalt().innerHTML = `
     <div class="hero">
@@ -368,7 +366,7 @@ function seiteStart() {
     <div class="kacheln">
       <div class="kachel klickbar ${offen.length ? 'warnung' : ''}" onclick="filterSetzen('ekfehlt')"><div class="ic">🧾</div><div class="wert">${offen.length}</div><div class="text">Einkaufspreis fehlt ›</div></div>
       <div class="kachel klickbar ${versenden.length ? 'warnung' : ''}" onclick="geheZu('versand')"><div class="ic">📮</div><div class="wert">${versenden.length}</div><div class="text">Noch versenden ›</div></div>
-      <div class="kachel klickbar" onclick="S.filter.bereich='gewerblich';geheZu('bestand')"><div class="ic">📦</div><div class="wert">${eur(r2(kapital))}</div><div class="text">Einkauf · Marktwert ${eur(r2(marktwert))} ›</div></div>
+      ${gewKachel()}
       <div class="kachel klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="ic">💸</div><div class="wert">${eur(r2(gebuehren))}</div><div class="text">Gebühren ${j} ›</div></div>
       ${samKachel()}
     </div>
@@ -387,7 +385,7 @@ function seiteStart() {
     ${alt.length ? `<h2>⏳ Ladenhüter <span class="chip gelb">${alt.length}</span></h2>
       <p class="leise klein" style="margin-top:-6px">Länger als ${LADENHUETER_TAGE} Tage im Bestand – Kapital frei machen?</p>
       <div class="bk-raster">${alt.slice(0, 4).map(zeileBestand).join('')}</div>
-      ${alt.length > 4 ? `<p class="klein"><a href="#" onclick="S.filter.b={suche:'',ansicht:'lager',art:'',alter:'',sort:'alter'};S.filter.bereich='gewerblich';geheZu('bestand');return false">Alle ${alt.length} Ladenhüter →</a></p>` : ''}` : ''}
+      ${alt.length > 4 ? `<p class="klein"><a href="#" onclick="invFilterSetzen({sort:'alter'});S.filter.bereich='gewerblich';geheZu('bestand');return false">Alle ${alt.length} Ladenhüter →</a></p>` : ''}` : ''}
     ${offen.length ? `<h2>Einkaufspreis fehlt</h2>${verkaufListe(offen.slice(0, 5))}
       ${offen.length > 5 ? `<p class="leise klein"><a href="#" onclick="filterSetzen('ekfehlt');return false">Alle ${offen.length} anzeigen →</a></p>` : ''}` : ''}
     <h2>Zuletzt verkauft</h2>
@@ -745,72 +743,7 @@ function zeileBestand(b) {
   </div>`;
 }
 
-function seiteBestand() {
-  if (bestandBereich() === 'privat') return seiteSammlung();
-  const f =S.filter.b || (S.filter.b = { suche: '', ansicht: 'lager', art: '', alter: '', sort: 'wert' });
-  if (!f.ansicht) { f.ansicht = f.alle ? 'alle' : 'lager'; f.alter = f.nur === 'alt' ? 'alt' : ''; f.sort = f.sort || 'wert'; f.art = f.art || ''; }
-  const basis = f.ansicht === 'alle' ? S.d.B.slice() : imBestand();
-  let L = basis.slice();
-  if (f.art) L = L.filter(b => produktart(b.produkt) === f.art);
-  if (f.alter) L = L.filter(b => b.rest > 0 && alterStufe(b).key === f.alter);
-  if (f.suche) { const s = f.suche.toLowerCase(); L = L.filter(b => (b.produkt + ' ' + b.id + ' ' + (b.suchbegriff || '')).toLowerCase().includes(s)); }
-  const potenzial = b => { const mw = marktwertVon(b); return mw ? (mw - b.ekStueck) * b.rest : -1e9; };
-  const sortierer = { wert: (a, b) => b.rest * b.ekStueck - a.rest * a.ekStueck, alter: (a, b) => tageIm(b) - tageIm(a),
-    gewinn: (a, b) => potenzial(b) - potenzial(a), name: (a, b) => a.produkt.localeCompare(b.produkt) }[f.sort] || (() => 0);
-  L.sort(sortierer);
-  const wert = L.reduce((s, b) => s + b.rest * b.ekStueck, 0);
-  const markt = L.reduce((s, b) => s + b.rest * (marktwertVon(b) || b.ekStueck), 0);
-  const stueck = L.reduce((s, b) => s + b.rest, 0);
-  // Übersicht über den ganzen Lagerbestand (ohne Filter), damit die Karten zum Filtern taugen
-  const lager = imBestand(), proArt = {}, proAlter = {};
-  lager.forEach(b => {
-    const a = produktart(b.produkt), x = proArt[a] || (proArt[a] = { w: 0, n: 0 }); x.w += b.rest * b.ekStueck; x.n += b.rest;
-    const st = alterStufe(b).key, y = proAlter[st] || (proAlter[st] = { w: 0, n: 0 }); y.w += b.rest * b.ekStueck; y.n += b.rest;
-  });
-  const maxArt = Math.max(1, ...Object.values(proArt).map(x => x.w)), maxAlter = Math.max(1, ...Object.values(proAlter).map(x => x.w));
-  const farbeSt = { gut: 'var(--gut)', warn: 'var(--warn)', krit: 'var(--krit)' };
-  inhalt().innerHTML = `
-    <div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}</div>
-    <div class="hero" style="padding:18px 20px">
-      <div class="label">Warenwert (Einkauf)${f.art || f.alter || f.suche ? ' · gefiltert' : ''}</div>
-      <div class="gross" style="font-size:34px">${eur(r2(wert))}</div>
-      <div class="reihe-h">
-        <div class="pille"><div class="k">Marktwert</div><div class="w">${eur(r2(markt))}</div></div>
-        <div class="pille"><div class="k">möglicher Gewinn</div><div class="w">${eur(r2(markt - wert))}</div></div>
-        <div class="pille"><div class="k">Stück</div><div class="w">${stueck}</div></div>
-      </div>
-    </div>
-    <div class="raster zwei gleich" style="margin-top:14px">
-      <div class="karte"><div class="karte-kopf"><h3>Kapital nach Produktart</h3><span class="leise klein">antippen = filtern</span></div>
-        <div class="hbalken">${PRODUKTARTEN.filter(a => proArt[a]).map(a => `<div class="hb-zeile klickbar ${f.art && f.art !== a ? 'blass' : ''}" data-art="${esc(a)}">
-          <div class="hb-name"><span class="punkt" style="background:${artFarbe(a)}"></span>${esc(a)}</div>
-          <div class="hb-wert">${eur(r2(proArt[a].w))} <span class="leise klein">· ${proArt[a].n} Stk</span></div>
-          <div class="hb-bahn"><div style="width:${proArt[a].w / maxArt * 100}%;background:${artFarbe(a)}"></div></div></div>`).join('') || '<div class="leer">Kein Bestand.</div>'}</div></div>
-      <div class="karte"><div class="karte-kopf"><h3>Alter des Bestands</h3><span class="leise klein">antippen = filtern</span></div>
-        <div class="hbalken">${ALTER_STUFEN.map(s => `<div class="hb-zeile klickbar ${f.alter && f.alter !== s.key ? 'blass' : ''}" data-alter="${s.key}">
-          <div class="hb-name"><span class="status ${s.st}" style="padding:1px 8px">${s.st === 'gut' ? '✓' : '⚠'}</span> ${s.name}</div>
-          <div class="hb-wert">${eur(r2((proAlter[s.key] || { w: 0 }).w))} <span class="leise klein">· ${(proAlter[s.key] || { n: 0 }).n} Stk</span></div>
-          <div class="hb-bahn"><div style="width:${(proAlter[s.key] || { w: 0 }).w / maxAlter * 100}%;background:${farbeSt[s.st]}"></div></div></div>`).join('')}</div>
-        ${proAlter.alt || proAlter.uralt ? '<div class="klein leise" style="margin-top:8px">💡 Ladenhüter antippen: in den Details steht ein Preis-Tipp, um Kapital frei zu machen.</div>' : ''}</div>
-    </div>
-    <div class="filter keindruck" style="margin-top:14px">
-      <input id="bSuche" placeholder="Suchen (Name, Artikel-ID) …" value="${esc(f.suche)}">
-      <div class="segment"><button data-ans="lager" class="${f.ansicht === 'lager' ? 'aktiv' : ''}">Auf Lager</button><button data-ans="alle" class="${f.ansicht === 'alle' ? 'aktiv' : ''}">Alle</button></div>
-      <select id="bSort"><option value="wert" ${f.sort === 'wert' ? 'selected' : ''}>Sortieren: höchster Wert</option><option value="alter" ${f.sort === 'alter' ? 'selected' : ''}>Sortieren: am ältesten</option>
-        <option value="gewinn" ${f.sort === 'gewinn' ? 'selected' : ''}>Sortieren: größter möglicher Gewinn</option><option value="name" ${f.sort === 'name' ? 'selected' : ''}>Sortieren: Name</option></select>
-    </div>
-    ${f.art || f.alter ? `<div class="chipleiste">${f.art ? `<button class="aktiv" data-weg="art">${esc(f.art)} ✕</button>` : ''}${f.alter ? `<button class="aktiv" data-weg="alter">${esc(ALTER_STUFEN.find(s => s.key === f.alter).name)} ✕</button>` : ''}</div>` : ''}
-    <p class="leise klein">${L.length} Artikel · Kachel antippen für Details, SKU und Verkäufe.</p>
-    <div class="bk-raster">${L.map(zeileBestand).join('') || '<div class="leer">Nichts gefunden.</div>'}</div>`;
-  $('#bSuche').onchange = e => { f.suche = e.target.value; seiteBestand(); };
-  $('#bSort').onchange = e => { f.sort = e.target.value; seiteBestand(); };
-  document.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => { f.ansicht = b.dataset.ans; seiteBestand(); });
-  document.querySelectorAll('[data-art]').forEach(z => z.onclick = () => { f.art = f.art === z.dataset.art ? '' : z.dataset.art; seiteBestand(); });
-  document.querySelectorAll('[data-alter]').forEach(z => z.onclick = () => { f.alter = f.alter === z.dataset.alter ? '' : z.dataset.alter; seiteBestand(); });
-  document.querySelectorAll('[data-weg]').forEach(b => b.onclick = () => { f[b.dataset.weg] = ''; seiteBestand(); });
-  bereichVerbinden();
-  aktionenVerbinden();
-}
+function seiteBestand() { seiteInventar(); }   // neue Übersicht: inventar.js
 
 function artikelDialog(id) {
   const b = S.d.B.find(x => x.id === id);
@@ -1615,6 +1548,10 @@ function samPruefen(j) {
     sealed: { wert: wertS, pos: posS, ekBekannt: posS.length === alleS.length ? samZahl(sealed.ek_bekannt)
       : r2(posS.reduce((s, p) => s + (samZahl(p.ek_stk) !== null ? (samZahl(p.anzahl) || 0) * samZahl(p.ek_stk) : 0), 0)) },
     karten: { wert: wertK, pos: posK },
+    // Gewerbliche Einträge der Sammlungsliste + EX-Karten aus der Excel-Liste (für Bestand → Gewerblich)
+    gewS: alleS.filter(p => p && p.bereich === 'gewerblich'), gewK: alleK.filter(p => p && p.bereich === 'gewerblich'),
+    ex: (j.ex_karten && Array.isArray(j.ex_karten.positionen)) ? j.ex_karten.positionen : [],
+    exStand: j.ex_karten ? String(j.ex_karten.stand || '') : '',
     // Verlauf: bevorzugt den Privatwert (Feld "privat"), sonst "gesamt"
     verlauf: (Array.isArray(j.verlauf) ? j.verlauf : []).filter(v => v && v.datum && samZahl(v.privat !== undefined ? v.privat : v.gesamt) !== null)
       .map(v => ({ datum: String(v.datum), gesamt: samZahl(v.privat !== undefined ? v.privat : v.gesamt), sealed: samZahl(v.sealed), karten: samZahl(v.karten) }))
@@ -1658,7 +1595,8 @@ async function samLaden() {
 function samAuffrischen() {
   const k = document.getElementById('samKachel');
   if (k) k.outerHTML = samKachel();
-  if (S.seite === 'bestand' && S.d && bestandBereich() === 'privat') seiteSammlung();
+  if (S.seite === 'bestand' && S.d) seiteInventar();
+  const g = document.getElementById('gewKachel'); if (g && S.d) g.outerHTML = gewKachel();
 }
 
 // Bestand: Umschalter Gewerblich (Verkaufsbestand) / Privat (Sammlung & Langzeit)
@@ -1712,86 +1650,6 @@ function samLinie(L) {
     <path class="sam-linie" d="${pfad}"/>${punkte}</svg></div>`;
 }
 
-function samZeileSealed(p) {
-  const anz = samZahl(p.anzahl) || 0, preis = samZahl(p.preis_stk), wert = samZahl(p.wert);
-  return `<div class="eintrag ohne-av" data-such="${esc([p.produkt, p.kategorie, p.sprache].join(' ').toLowerCase())}">
-    <div class="haupt">${esc(p.produkt)}</div>
-    <div class="rechts">${wert !== null ? eur(wert) : '<span class="chip gelb">kein Preis</span>'}</div>
-    <div class="unter"><span>${esc(p.kategorie || '')}</span><span>${anz} ×</span>${preis !== null ? `<span>${eur(preis)}/Stk</span>` : '<span class="chip gelb">kein Preis</span>'}</div></div>`;
-}
-
-function samZeileKarte(p) {
-  const anz = samZahl(p.anzahl) || 0, preis = samZahl(p.preis_stk), wert = samZahl(p.wert);
-  return `<div class="eintrag ohne-av" data-such="${esc([p.karte, p.set, p.nummer, p.sprache].join(' ').toLowerCase())}">
-    <div class="haupt">${esc(p.karte)}</div>
-    <div class="rechts">${preis === null || wert === null ? '<span class="chip gelb">kein Preis</span>' : eur(wert)}</div>
-    <div class="unter"><span>${esc(p.set || '')}</span>${p.nummer ? `<span>#${esc(p.nummer)}</span>` : ''}${p.sprache ? `<span class="chip">${esc(p.sprache)}</span>` : ''}
-      <span>${anz} ×</span>${preis !== null && anz > 1 ? `<span>${eur(preis)}/Stk</span>` : ''}</div></div>`;
-}
-
-function seiteSammlung() {
-  const d = SAM.d;
-  const kopf = `<div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}</div>
-    <p class="leise klein" style="margin:-8px 0 12px">Privat: deine Sammlung &amp; Sealed-Langzeitbestand – zählt nicht zum Verkaufsbestand.</p>`;
-  if (!d) {
-    inhalt().innerHTML = kopf + `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Sammlung ist noch nicht hochgeladen oder konnte nicht geladen werden.' : 'Lade …'}</div>
-      ${SAM.status === 'fehler' ? '<div class="knopfleiste" style="justify-content:center"><button class="knopf zwei klein" onclick="samLaden()">Erneut versuchen</button></div>' : ''}</div>`;
-    bereichVerbinden();
-    return;
-  }
-  const V = d.verlauf;
-  let delta = '';
-  if (V.length >= 2) {
-    const a = V[V.length - 2].gesamt, b = V[V.length - 1].gesamt, diff = r2(b - a), pz = a ? diff / a * 100 : null;
-    const cls = diff > 0 ? 'auf' : diff < 0 ? 'ab' : '';
-    delta = `<div class="sam-delta ${cls}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '± '}${eur(diff)}${pz !== null ? ` (${diff > 0 ? '+' : ''}${pz.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %)` : ''}
-      <span class="sam-seit">seit ${samDatum(V[V.length - 2].datum)}</span></div>`;
-  }
-  const tab = SAM.tab;
-  let liste;
-  if (tab === 'sealed') {
-    const gruppen = {};
-    d.sealed.pos.forEach(p => { const s = p.sprache || 'Sonstige'; (gruppen[s] || (gruppen[s] = [])).push(p); });
-    const reihenfolge = SAM_SPRACHEN.filter(s => gruppen[s]).concat(Object.keys(gruppen).filter(s => !SAM_SPRACHEN.includes(s)).sort());
-    liste = reihenfolge.map(s => {
-      const P = gruppen[s], sum = r2(P.reduce((x, p) => x + (samZahl(p.wert) || 0), 0)), stk = P.reduce((x, p) => x + (samZahl(p.anzahl) || 0), 0);
-      return `<div class="sam-gruppe"><div class="sam-gkopf"><h3>${esc(s)}</h3><span class="leise klein">${stk} Stk · <b>${eur(sum)}</b></span></div>
-        <div class="liste">${P.map(samZeileSealed).join('')}</div></div>`;
-    }).join('') || '<div class="leer">Keine Sealed-Positionen.</div>';
-  } else {
-    const K = d.karten.pos.slice().sort((a, b) => (samZahl(b.wert) || 0) - (samZahl(a.wert) || 0));
-    liste = K.length ? `<div class="liste">${K.map(samZeileKarte).join('')}</div>` : '<div class="leer">Keine Karten.</div>';
-  }
-  inhalt().innerHTML = kopf + `
-    <div class="hero" style="padding:18px 20px">
-      <div class="label">Gesamtwert · Stand ${samDatum(d.stand)}</div>
-      <div class="gross" style="font-size:34px;margin-bottom:${delta ? 4 : 12}px">${eur(d.gesamt)}</div>
-      ${delta}
-      <div class="reihe-h">
-        <div class="pille"><div class="k">Sealed</div><div class="w">${eur(d.sealed.wert)}</div><div class="k">EK bekannt: ${eur(d.sealed.ekBekannt)}</div></div>
-        <div class="pille"><div class="k">Karten</div><div class="w">${eur(d.karten.wert)}</div><div class="k">${d.karten.pos.length} Positionen</div></div>
-      </div>
-    </div>
-    ${V.length >= 2 ? `<div class="karte" style="margin-top:14px"><div class="karte-kopf"><h3>Gesamtwert im Verlauf</h3><span class="leise klein">${V.length} Stände</span></div>${samLinie(V)}</div>` : ''}
-    <div class="filter keindruck" style="margin-top:14px;align-items:center">
-      <div class="segment"><button data-samtab="sealed" class="${tab === 'sealed' ? 'aktiv' : ''}">Sealed · ${d.sealed.pos.length}</button><button data-samtab="karten" class="${tab === 'karten' ? 'aktiv' : ''}">Karten · ${d.karten.pos.length}</button></div>
-      ${d.sheetUrl ? '<button class="knopf zwei klein" id="samListe" style="margin-left:auto">Komplette Liste öffnen ↗</button>' : ''}
-    </div>
-    <div class="filter keindruck"><input id="samSuche" type="search" placeholder="${tab === 'sealed' ? 'Produkt suchen …' : 'Karte, Set oder Nummer suchen …'}" value="${esc(SAM.suche || '')}"></div>
-    <div id="samListeBox">${liste}<div class="leer" id="samNichts" hidden>Nichts gefunden.</div></div>`;
-  bereichVerbinden();
-  const filtern = () => {
-    const s = (SAM.suche || '').trim().toLowerCase(), box = $('#samListeBox');
-    let treffer = 0;
-    box.querySelectorAll('.eintrag[data-such]').forEach(e => { const ok = !s || e.dataset.such.includes(s); e.hidden = !ok; if (ok) treffer++; });
-    box.querySelectorAll('.sam-gruppe').forEach(g => { g.hidden = !g.querySelector('.eintrag:not([hidden])'); });
-    $('#samNichts').hidden = treffer > 0;
-  };
-  $('#samSuche').oninput = e => { SAM.suche = e.target.value; filtern(); };
-  filtern();
-  document.querySelectorAll('[data-samtab]').forEach(b => b.onclick = () => { SAM.tab = b.dataset.samtab; seiteSammlung(); });
-  const btn = $('#samListe'); if (btn) btn.onclick = () => window.open(d.sheetUrl, '_blank', 'noopener');
-}
 
 // ---------- Start ----------
 function geheZu(seite) { S.seite = seite; zeichnen(); }
