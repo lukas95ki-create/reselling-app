@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -1600,13 +1600,23 @@ const samZahl = v => (typeof v === 'number' && isFinite(v)) ? v : (v !== null &&
 function samPruefen(j) {
   if (!j || typeof j !== 'object' || samZahl(j.gesamt) === null) throw new Error('Format ungültig');
   const sealed = j.sealed || {}, karten = j.karten || {};
+  // Nur private Einträge zeigen: bereich = "gewerblich" gehört zum Verkaufsbestand (fehlt bereich → privat)
+  const privat = p => p && p.bereich !== 'gewerblich';
+  const alleS = Array.isArray(sealed.positionen) ? sealed.positionen : [], alleK = Array.isArray(karten.positionen) ? karten.positionen : [];
+  const posS = alleS.filter(privat), posK = alleK.filter(privat);
+  const summe = P => r2(P.reduce((s, p) => s + (samZahl(p.wert) || 0), 0));
+  const wertS = posS.length === alleS.length && samZahl(sealed.wert) !== null ? samZahl(sealed.wert) : summe(posS);
+  const wertK = posK.length === alleK.length && samZahl(karten.wert) !== null ? samZahl(karten.wert) : summe(posK);
+  const gesamt = samZahl(j.privat_wert) !== null ? samZahl(j.privat_wert)
+    : (posS.length === alleS.length && posK.length === alleK.length ? samZahl(j.gesamt) : r2(wertS + wertK));
   return {
     stand: String(j.stand || ''), sheetUrl: /^https?:\/\//.test(j.sheet_url || '') ? j.sheet_url : '',
-    gesamt: samZahl(j.gesamt),
-    sealed: { wert: samZahl(sealed.wert), ekBekannt: samZahl(sealed.ek_bekannt), pos: Array.isArray(sealed.positionen) ? sealed.positionen : [] },
-    karten: { wert: samZahl(karten.wert), pos: Array.isArray(karten.positionen) ? karten.positionen : [] },
-    verlauf: (Array.isArray(j.verlauf) ? j.verlauf : []).filter(v => v && v.datum && samZahl(v.gesamt) !== null)
-      .map(v => ({ datum: String(v.datum), gesamt: samZahl(v.gesamt), sealed: samZahl(v.sealed), karten: samZahl(v.karten) }))
+    gesamt,
+    sealed: { wert: wertS, ekBekannt: samZahl(sealed.ek_bekannt), pos: posS },
+    karten: { wert: wertK, pos: posK },
+    // Verlauf: bevorzugt den Privatwert (Feld "privat"), sonst "gesamt"
+    verlauf: (Array.isArray(j.verlauf) ? j.verlauf : []).filter(v => v && v.datum && samZahl(v.privat !== undefined ? v.privat : v.gesamt) !== null)
+      .map(v => ({ datum: String(v.datum), gesamt: samZahl(v.privat !== undefined ? v.privat : v.gesamt), sealed: samZahl(v.sealed), karten: samZahl(v.karten) }))
       .sort((a, b) => a.datum.localeCompare(b.datum))
   };
 }
