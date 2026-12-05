@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -764,15 +764,20 @@ function artikelDialog(id) {
       <div><label>&nbsp;</label><a class="knopf zwei klein" style="display:inline-block" target="_blank" rel="noopener"
         href="https://www.ebay.de/sch/i.html?_nkw=${encodeURIComponent(b.produkt.replace(/[–()]/g, ' '))}&LH_Sold=1&LH_Complete=1">eBay: verkaufte Preise ansehen</a></div></div>
     <label>Notiz</label><input id="aNotiz" value="${esc(b.notiz)}">
-    <div class="knopfleiste"><button class="knopf" id="aOk">Speichern</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
+    <div class="knopfleiste"><button class="knopf" id="aOk">Speichern</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>
+    ${b.rest > 0 ? `<div class="klein leise" style="margin-top:14px">Aus dem gewerblichen Bestand nehmen:</div>
+    <div class="knopfleiste"><button class="knopf zwei klein" id="aPrivat">💎 Gehört in meine Sammlung</button><button class="knopf zwei klein" id="aWeg">🗑️ Nicht mehr da</button></div>` : ''}`,
   box => {
     $('#aSku', box).onclick = async () => {
       try { await navigator.clipboard.writeText(b.id); toast('SKU kopiert: ' + b.id + ' – bei eBay ins Feld „SKU“ einfügen'); }
       catch (e) { toast('SKU: ' + b.id); }
     };
-    $('#aOk', box).onclick = () => speichern('artikelAendern', { artikelId: id, felder: {
-      produkt: $('#aProd', box).value, suchbegriff: $('#aSuch', box).value, status: $('#aStat', box).value,
-      lagerort: $('#aOrt', box).value, notiz: $('#aNotiz', box).value, marktwert: $('#aMarkt', box).value } }, 'Gespeichert');
+    const felder = status => ({ produkt: $('#aProd', box).value, suchbegriff: $('#aSuch', box).value, status: status || $('#aStat', box).value,
+      lagerort: $('#aOrt', box).value, notiz: $('#aNotiz', box).value, marktwert: $('#aMarkt', box).value });
+    $('#aOk', box).onclick = () => speichern('artikelAendern', { artikelId: id, felder: felder() }, 'Gespeichert');
+    // Status "Privat" bzw. "Verkauft" nimmt den Artikel aus dem gewerblichen Bestand (siehe imBestand)
+    const p = $('#aPrivat', box); if (p) p.onclick = () => { if (confirm('„' + b.produkt + '“ aus dem gewerblichen Bestand nehmen (Status „Privat“)?')) speichern('artikelAendern', { artikelId: id, felder: felder('Privat') }, 'Aus gewerblichem Bestand genommen'); };
+    const w = $('#aWeg', box); if (w) w.onclick = () => { if (confirm('„' + b.produkt + '“ ist nicht mehr da? Wird aus dem Bestand genommen (Status „Verkauft“).')) speichern('artikelAendern', { artikelId: id, felder: Object.assign(felder('Verkauft'), { notiz: ($('#aNotiz', box).value ? $('#aNotiz', box).value + ' · ' : '') + 'nicht mehr da (' + dt(new Date()) + ')' }) }, 'Aus Bestand genommen'); };
   });
 }
 
@@ -1577,6 +1582,33 @@ async function samEntschluesseln(paket, token) {
   return JSON.parse(new TextDecoder().decode(await sub.decrypt({ name: 'AES-CBC', iv }, encKey, ct)));
 }
 
+// Format v2 (seit App v20): Die Daten werden in der Cloud beim täglichen Abgleich mit dem ÖFFENTLICHEN
+// Schlüssel verschlüsselt (ECDH P-256 + AES-256-GCM) – dafür braucht es dort kein Geheimnis.
+// Den privaten Schlüssel gibt es nur verschlüsselt (data/schluessel.enc, Verfahren v1 mit dem Token).
+let SAM_PRIV = null;
+async function samPrivaterSchluessel(token) {
+  if (SAM_PRIV && SAM_PRIV.token === token) return SAM_PRIV.key;
+  const r = await fetch('data/schluessel.enc?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('Schlüssel fehlt (HTTP ' + r.status + ')');
+  const jwk = await samEntschluesseln(await r.json(), token);
+  const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d, ext: true },
+    { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  SAM_PRIV = { token, key };
+  return key;
+}
+async function samEntschluesselnV2(paket, token) {
+  if (!paket || paket.v !== 2 || !paket.epk || !paket.iv || !paket.ct) throw new Error('Format ungültig');
+  const sub = crypto.subtle, priv = await samPrivaterSchluessel(token);
+  const epk = await sub.importKey('jwk', { kty: 'EC', crv: 'P-256', x: paket.epk.x, y: paket.epk.y, ext: true },
+    { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const geteilt = new Uint8Array(await sub.deriveBits({ name: 'ECDH', public: epk }, priv, 256));
+  const info = new TextEncoder().encode('reselling-buch-sammlung-v2');
+  const roh = new Uint8Array(geteilt.length + info.length); roh.set(geteilt); roh.set(info, geteilt.length);
+  const key = await sub.importKey('raw', await sub.digest('SHA-256', roh), { name: 'AES-GCM' }, false, ['decrypt']);
+  const klar = await sub.decrypt({ name: 'AES-GCM', iv: b64Bytes(paket.iv) }, key, b64Bytes(paket.ct));
+  return JSON.parse(new TextDecoder().decode(klar));
+}
+
 async function samLaden() {
   if (SAM.status === 'laedt') return;
   SAM.status = 'laedt';
@@ -1584,7 +1616,8 @@ async function samLaden() {
     if (!S.cfg || !S.cfg.token) throw new Error('Kein Zugang');
     const r = await fetch('data/sammlung.enc?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    SAM.d = samPruefen(await samEntschluesseln(await r.json(), S.cfg.token));
+    const paket = await r.json();
+    SAM.d = samPruefen(paket && paket.v === 2 ? await samEntschluesselnV2(paket, S.cfg.token) : await samEntschluesseln(paket, S.cfg.token));
     SAM.status = 'ok';
   } catch (e) {
     SAM.d = null; SAM.status = 'fehler';

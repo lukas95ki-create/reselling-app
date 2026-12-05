@@ -1,6 +1,6 @@
 param(
   # Quelle: die unverschluesselte Sammlungs-Datei (bleibt nur auf diesem PC)
-  [string]$Quelle = 'C:\Users\HP\Desktop\TCG\sammlung.json',
+  [string]$Quelle = 'C:\Users\HP\Desktop\TCG\_System\sammlung.json',
   # Zugang (Token + URL) der Verkaufsuebersicht - derselbe wie in der App
   [string]$Zugang = (Join-Path $env:USERPROFILE '.claude\skills\einkauf-eintragen\zugang.json'),
   # EX-Karten (gewerblich): Excel-Liste, Blatt "Bestand" - wird mit in die verschluesselte Datei gepackt
@@ -10,6 +10,7 @@ param(
   # Auch hochladen, wenn sich nichts geaendert hat
   [switch]$Immer
 )
+# NOTFALL-WERKZEUG: Normal schreibt der taegliche Abgleich (werkzeuge/ABGLEICH.md) data/sammlung.enc.
 # Verschluesselt die Sammlung und legt sie als data/sammlung.enc ins Repo der App.
 # Verfahren (muss zu app.js passen): PBKDF2-SHA256(Token, Salz, 150000) -> 64 Byte;
 # Byte 0-31 = AES-256-CBC-Schluessel, Byte 32-63 = HMAC-SHA256-Schluessel; MAC ueber IV + Geheimtext.
@@ -86,6 +87,7 @@ try {
   git diff --cached --quiet -- data/sammlung.enc
   if ($LASTEXITCODE -eq 0) { Write-Output 'Keine Aenderung.'; return }
   git commit -q -m "Sammlung aktualisiert (verschluesselt)" -- data/sammlung.enc
+  git pull --rebase --autostash -q origin main
   git push -q origin main
   if ($LASTEXITCODE -ne 0) { throw 'Push fehlgeschlagen.' }
   Set-Content -Path $merker -Value $hash -Encoding ASCII

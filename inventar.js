@@ -243,7 +243,7 @@ function seiteInventar() {
     ? `<span class="leise klein">EX-Karten-Liste: Stand ${samDatum(SAM.d.exStand)}</span>` : '';
 
   inhalt().innerHTML = `
-    <div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}</div>
+    <div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}<button class="knopf klein keindruck" id="invNeu">+ Hinzufügen</button></div>
     ${samFehlt && bereich === 'privat' ? `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Sammlung konnte nicht geladen werden.' : 'Lade …'}</div></div>` : ''}
     <div class="hero" style="padding:18px 20px">
       <div class="label">Warenwert (EK${sum.ekStk < sum.stk ? `, bekannt für ${sum.ekStk} von ${sum.stk} Stk` : ''})${gefiltert ? ' · gefiltert' : ''}</div>
@@ -296,13 +296,15 @@ function seiteInventar() {
   $('#invSuche').oninput = e => { clearTimeout(timer); timer = setTimeout(() => { f.suche = e.target.value; invFilterSpeichern(); INV_ANZAHL = 150; seiteInventar(); const i = $('#invSuche'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
   const m = $('#invMehr'); if (m) m.onclick = () => { INV_ANZAHL += 300; seiteInventar(); };
   document.querySelectorAll('#invListe [data-artikel]').forEach(z => z.onclick = () => artikelDialog(z.dataset.artikel));
+  document.querySelectorAll('#invListe [data-inv]').forEach(z => z.onclick = () => { const e = invDaten().L.find(x => x.id === z.dataset.inv); if (e) invAendernDialog(e); });
+  const plus = $('#invNeu'); if (plus) plus.onclick = () => invNeuDialog(bereich);
   const liste = $('#samListe'); if (liste && SAM.d) liste.onclick = () => window.open(SAM.d.sheetUrl, '_blank', 'noopener');
 }
 
 function invZeile(e) {
   const wert = invWert(e), stufe = e.quelle === 'buch' && e.tage !== null ? ALTER_STUFEN.find(s => s.test(e.tage)) : null;
   const typ = e.kat === 'karten' ? (INV_UNTER.find(u => u.k === e.unter) || {}).n : (e.typ || (INV_KATS.find(k => k.k === e.kat) || {}).n);
-  return `<div class="eintrag ohne-av inv-zeile ${e.artikelId ? 'klickbar' : ''} ${e.bundleNein && e.bereich === 'gewerblich' ? 'inv-rot' : ''}" ${e.artikelId ? `data-artikel="${esc(e.artikelId)}"` : ''}>
+  return `<div class="eintrag ohne-av inv-zeile klickbar ${e.bundleNein && e.bereich === 'gewerblich' ? 'inv-rot' : ''}" ${e.artikelId ? `data-artikel="${esc(e.artikelId)}"` : `data-inv="${esc(e.id)}"`}>
     <div class="haupt">${esc(e.name)}</div>
     <div class="rechts">${e.preis === null && e.ek === null ? '<span class="chip gelb">kein Preis</span>' : eur(r2(wert))}</div>
     <div class="unter">
@@ -338,3 +340,74 @@ function invPrivatKopf() {
     ${d.sheetUrl ? '<div class="knopfleiste" style="margin-top:8px"><button class="knopf zwei klein" id="samListe">Komplette Liste öffnen ↗</button></div>' : ''}
   </div>`;
 }
+
+
+// ---------- Ändern / Löschen / Hinzufügen ----------
+// Sammlung (privat + gewerbliche Sammlungs-Einträge) und EX-Karten liegen nicht in der Google-Tabelle der App,
+// sondern in der Claude-Tabelle „Bestandsliste TCG“ bzw. der EX-Karten-Excel. Änderungen gehen deshalb als
+// vorausgefüllte Nachricht an Claude: Claude trägt sie ein und gleicht danach ab (Tabelle, Excel, App).
+function invAnClaude(text) {
+  const q = 'Reselling-Buch – Bestand ändern:\n' + text + '\n\nBitte eintragen und danach abgleichen (Claude-Tabelle, Excel auf dem Laptop, App).';
+  window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener');
+  dialogZu();
+  toast('Claude ist geöffnet – Nachricht nur noch absenden');
+}
+const invQuelleText = e => e.quelle === 'ex' ? 'EX-Karten-Liste (Bestandsliste-Karten.xlsx, gewerblich)' : 'Bestandsliste TCG (' + (e.kat === 'karten' ? 'Karten' : 'Sealed') + ', ' + e.bereich + ')';
+const invBeschreibung = e => '„' + e.name + '“' + [e.set && e.set !== e.name ? e.set : '', e.code, e.sprache, e.typ].filter(Boolean).map(x => ' · ' + x).join('');
+const invZahlText = v => { const n = invZahl(String(v || '').replace(/\./g, '').replace(',', '.')); return n === null ? null : n; };
+
+function invAendernDialog(e) {
+  dialog(`<h2 style="margin-top:0">${esc(e.name)}</h2>
+    <div class="klein leise">${esc(invBeschreibung(e))}<br>Liste: ${esc(invQuelleText(e))}</div>
+    <div class="reihe"><div><label>Anzahl</label><input id="iAnz" inputmode="numeric" value="${e.anzahl}"></div>
+      <div><label>Marktpreis/Stk €</label><input id="iPreis" inputmode="decimal" value="${e.preis !== null ? String(e.preis).replace('.', ',') : ''}"></div></div>
+    <div class="reihe"><div><label>Bereich</label><select id="iBer"><option ${e.bereich === 'privat' ? 'selected' : ''}>privat</option><option ${e.bereich === 'gewerblich' ? 'selected' : ''}>gewerblich</option></select></div>
+      <div><label>EK/Stk €</label><input id="iEk" inputmode="decimal" value="${e.ek !== null ? String(e.ek).replace('.', ',') : ''}"></div></div>
+    <label>Bemerkung (optional)</label><input id="iNotiz" placeholder="z. B. verkauft, getauscht, Preis laut eBay …">
+    <p class="klein leise">Diese Liste pflegt Claude. „Senden“ öffnet Claude mit der fertigen Nachricht – du musst sie nur noch abschicken.</p>
+    <div class="knopfleiste"><button class="knopf" id="iOk">Änderung an Claude senden</button><button class="knopf zwei" id="iWeg">🗑️ Löschen</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
+  box => {
+    $('#iOk', box).onclick = () => {
+      const t = [], anz = invZahlText($('#iAnz', box).value), pr = invZahlText($('#iPreis', box).value), ek = invZahlText($('#iEk', box).value), ber = $('#iBer', box).value;
+      if (anz !== null && anz !== e.anzahl) t.push('Anzahl ' + e.anzahl + ' → ' + anz);
+      if (pr !== e.preis && !(pr === null && e.preis === null)) t.push('Marktpreis/Stk ' + (e.preis === null ? 'leer' : eur(e.preis)) + ' → ' + (pr === null ? 'leer' : eur(pr)) + ' (manuell, laut Lukas)');
+      if (ek !== e.ek && !(ek === null && e.ek === null)) t.push('EK/Stk ' + (e.ek === null ? 'leer' : eur(e.ek)) + ' → ' + (ek === null ? 'leer' : eur(ek)));
+      if (ber !== e.bereich) t.push('Bereich ' + e.bereich + ' → ' + ber);
+      const notiz = $('#iNotiz', box).value.trim();
+      if (!t.length && !notiz) { toast('Nichts geändert'); return; }
+      invAnClaude('ÄNDERN in ' + invQuelleText(e) + ': ' + invBeschreibung(e) + '\n- ' + (t.length ? t.join('\n- ') : '(keine Werte geändert)') + (notiz ? '\nBemerkung: ' + notiz : ''));
+    };
+    $('#iWeg', box).onclick = () => {
+      const notiz = $('#iNotiz', box).value.trim();
+      invAnClaude('LÖSCHEN aus ' + invQuelleText(e) + ': ' + invBeschreibung(e) + ' (' + e.anzahl + ' Stk)' + (notiz ? '\nBemerkung: ' + notiz : ''));
+    };
+  });
+}
+
+function invNeuDialog(bereich) {
+  dialog(`<h2 style="margin-top:0">Hinzufügen</h2>
+    <div class="reihe"><div><label>Art</label><select id="nArt"><option value="karte">Einzelkarte</option><option value="sealed">Sealed (Display, Box, Booster …)</option></select></div>
+      <div><label>Bereich</label><select id="nBer"><option ${bereich === 'privat' ? 'selected' : ''}>privat</option><option ${bereich === 'gewerblich' ? 'selected' : ''}>gewerblich</option></select></div></div>
+    <label>Name / Produkt</label><input id="nName" placeholder="z. B. Glurak-ex (SAR) oder Display Fatale Flammen">
+    <div class="reihe"><div><label>Set / Kategorie</label><input id="nSet" placeholder="z. B. 151 (SV2a) oder Display 36er"></div>
+      <div><label>Kartennummer</label><input id="nNr" placeholder="nur bei Karten"></div></div>
+    <div class="reihe"><div><label>Sprache</label><select id="nSpr">${Object.keys(INV_SPRACHEN).map(s => `<option>${s}</option>`).join('')}</select></div>
+      <div><label>Zustand</label><input id="nZust" value="NM" placeholder="NM, PSA 10 …"></div></div>
+    <div class="reihe"><div><label>Anzahl</label><input id="nAnz" inputmode="numeric" value="1"></div>
+      <div><label>EK/Stk € (optional)</label><input id="nEk" inputmode="decimal"></div></div>
+    <label>Marktpreis/Stk € (leer = Claude ermittelt ihn)</label><input id="nPreis" inputmode="decimal">
+    <p class="klein leise">Gewerbliche Ware, die du einkaufst, trägst du weiter über <b>Einkauf</b> ein. Hier geht es um die Sammlung und die Listen, die Claude pflegt.</p>
+    <div class="knopfleiste"><button class="knopf" id="nOk">An Claude senden</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
+  box => {
+    $('#nOk', box).onclick = () => {
+      const v = id => $(id, box).value.trim(), name = v('#nName');
+      if (!name) { toast('Name fehlt'); return; }
+      const karte = v('#nArt') === 'karte', pr = invZahlText(v('#nPreis')), ek = invZahlText(v('#nEk'));
+      const teile = [(karte ? 'Karte' : 'Sealed') + ' „' + name + '“', v('#nSet') && (karte ? 'Set ' : 'Kategorie ') + v('#nSet'), karte && v('#nNr') && 'Nr. ' + v('#nNr'),
+        'Sprache ' + v('#nSpr'), karte && v('#nZust') && 'Zustand ' + v('#nZust'), 'Anzahl ' + (invZahlText(v('#nAnz')) || 1),
+        ek !== null && 'EK/Stk ' + eur(ek), pr !== null ? 'Marktpreis/Stk ' + eur(pr) + ' (laut Lukas)' : 'Marktpreis bitte nach meiner Methode ermitteln', 'Bereich ' + v('#nBer')].filter(Boolean);
+      invAnClaude('HINZUFÜGEN in Bestandsliste TCG (' + (karte ? 'Karten' : 'Sealed') + '): ' + teile.join(', '));
+    };
+  });
+}
+window.invNeuDialog = invNeuDialog;
