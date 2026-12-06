@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -57,7 +57,6 @@ function einrichtungZeigen(fehler) {
     <div class="karte" style="margin-top:12px">
       <p class="klein"><b>Wichtig für Cardmarket:</b> Die Verkaufs-Mails von Cardmarket müssen in genau dieser Gmail ankommen.
       Läuft dein Cardmarket-Konto über eine andere Mail-Adresse, richte dort eine Weiterleitung an deine Gmail ein.</p>
-      <p class="klein"><b>eBay:</b> eBay-Verkäufe brauchen eine extra eBay-Verbindung (Menü „Verkäufe“ → „eBay: …“). Die richtest du bei Bedarf später ein – Cardmarket läuft auch ohne.</p>
       <details><summary class="klein leise">Schon eingerichtet? Manuell verbinden</summary>
         <label>Web-App-Adresse</label><input id="eUrl" placeholder="https://script.google.com/macros/s/…/exec">
         <label>Zugang (Token)</label><input id="eTok" type="password">
