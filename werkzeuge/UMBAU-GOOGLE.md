@@ -50,3 +50,11 @@ eBay-Status, Notiz, Cardmarket-Pfad, Sprach-ID
   Deutsche Namen der Trainer aus dem Cardmarket-Titel (de). GK-0457 = Zacian-V (S1W 046). GK-0349 Zekrom ex: Lukas sagt 034,
   Cardmarket führt ihn als BLK033 → Pfad Black-Bolt/Zekrom-ex-V1-BLK033.
 - Cardmarket drosselt nach ~100 schnellen Abrufen (HTTP 429 + Cloudflare): 2 s Pause pro Abruf, bei 429 30 s warten.
+
+## Bilder ergänzt (06.12., 19:xx)
+- 100 Bilder nachgetragen (Gewerblich 71, Privat 29). Quellen: TCGdex (DE-Sets per Abkürzung, z. B. MEG→me01), Kartenbild-Finder
+  (sets-data.js), PokeZentrum-Galerien (MEP-Promos, SV11B Black Bolt JP, M6a 30th Celebration JP).
+- Bild in anderer Sprache (KR/CN-Karten mit JP-Bild) → Notiz „Bild = Beispielbild …“ → im eBay-Angebot Beispielbild-Hinweis Pflicht.
+- CN 30thC = JP-M6a-Nummerierung (Pikachu 017–046/103).
+- Offen gewerblich: GK-0021 Pikachu 30thC 037, GK-0414 Zamazenta SV10 107, GK-0457 Zacian-V S1W 046, GK-0458 Schwarzgurt-Training M2a 220.
+  Offen privat: 21 Karten (u. a. CP6, SV2a, S12, Classic Collection, CN Gem Packs).
