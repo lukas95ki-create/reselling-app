@@ -50,6 +50,9 @@ schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung z
 ## Standard-Porto & Mix-Lots (seit 06.12.2026, Script v19)
 - Steht in der **Notiz** einer gewerblichen Masterlisten-Zeile `Porto: 1,80`, setzt `portoStandard_()` (Buchhaltung.gs, läuft am Anfang
   von `ekAktualisieren_`) bei allen dieser Zeile zugeordneten Verkäufen ohne Porto diesen Wert.
-- **GS-0001** „Pokemon Karten Sammlung 100 Deutsch“ = eBay-Mix-Lot (75 normal + 25 Holo + 5 EX). EK/Stk 3,875 €
+- **GS-0001** „Pokemon Karten Sammlung 100 Deutsch 5 V EX GX 25 Glitzer Holo“ = eBay-Mix-Lot (75 normal + 25 Holo + 5 EX). EK/Stk 3,875 €
   (75×0,01 + 25×0,025 + 5×0,50), Porto 1,80 €. Name = Anfang des eBay-Titels → Verkäufe werden automatisch zugeordnet,
   solange Anzahl > 0. Neue Lots gepackt → Anzahl in der App erhöhen.
+- **GS-0002** „Pokemon Karten Sammlung 100 Deutsch 3 V EX GX 15 Glitzer Holo“ = kleines Mix-Lot (82 normal + 15 Holo + 3 EX),
+  EK/Stk 2,695 €, Porto 1,80 €, VK 9,99 €. Produktnamen müssen sich unterscheiden (sonst nicht eindeutig → keine Zuordnung).
+- EK-Sätze Lukas: Common 1 ct, Holo 2,5 ct, EX 50 ct pro Karte.
