@@ -53,4 +53,6 @@ Nicht auf Cardmarket → eBay verkaufte Angebote. Cardmarket-Pfad „manuell“ 
   „✓ ORIGINAL POKÉMON KARTEN“ / „✓ SICHERER VERSAND AUS DEUTSCHLAND“, Varianten 1×/3×/5×/10×.
 - **eBay-Angebote nur als ENTWURF**: über Lukas' Chrome (Claude in Chrome, er ist eingeloggt). Angebote vorher als Liste
   zeigen, nach seinem „ja“ als Entwurf speichern – nie veröffentlichen, das macht Lukas selbst. Viele → Upload-Datei, auch als Entwürfe. Titel/Beschreibung komplett Deutsch,
-  deutsche Kartennamen prüfen, Unsicheres markieren. Bundles: keine Karte über 0,50 € (Bundle-Check).
+  deutsche Kartennamen prüfen, Unsicheres markieren.
+  Ist das Bild nicht die echte Karte in der richtigen Sprache (z. B. JP-Bild für koreanische Karte), MUSS in die Beschreibung:
+  „Abbildung ist ein Beispielbild – Sie erhalten die koreanische (bzw. jeweilige) Version der Karte.“ Bundles: keine Karte über 0,50 € (Bundle-Check).
