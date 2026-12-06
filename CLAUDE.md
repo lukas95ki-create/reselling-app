@@ -46,6 +46,9 @@ Marktpreis = Median der 5 günstigsten. Zu wenige DE-Angebote → EU, Notiz „E
 Nicht auf Cardmarket → eBay verkaufte Angebote. Cardmarket-Pfad „manuell“ = Preis von Lukas, nie automatisch ändern.
 **eBay-Verkaufspreis (06.12.2026):** nie zum Marktpreis. Marktpreis + 45 %, aufgerundet auf ,99 (z. B. 12,99 → 18,99; 1,50 → 2,99).
 Untergrenze: Variantenangebote 0,99 €, Einzelangebote 1,49 €. Koreanische Karten: Versand 0,95 € (Standardbrief).
+Koreanische Pokéball-Holos (151): mind. 1,99 €, wertvollere 2,99 € und mehr.
+**Immer Gewinn nach Gebühren prüfen** (eBay ca. 11 % vom Gesamtbetrag inkl. Versand + 0,35 € pro Verkauf, echtes Porto, Verpackung ~0,10 €, EK):
+bei 0,95 € Versand bleiben vor EK ca. 0,33 € (0,99 €), 0,77 € (1,49 €), 1,22 € (1,99 €), 2,11 € (2,99 €).
 
 ## Weitere Werkzeuge von Lukas (nicht vergessen!)
 - **Kartenbild-Finder** (Repo `lukas95ki-create/kartenbild-finder`): holt Kartenbilder (Vorder-/Rückseite) von pokezentrum.de
