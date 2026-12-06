@@ -20,9 +20,9 @@ Code-Änderungen am Apps Script: im Editor (Monaco-Modelle), speichern, dann Ber
 - [x] 3. Apps Script (Bestand.gs am Ende von Buchhaltung.gs, Fälle in api_): Aktionen `bestandListe` (lesen), `bestandZeile` (ändern/neu/löschen per ID), `bestandMehrere` (viele Zeilen)
 - [x] 4. (Version 16, App-Test im Chrome: privat 11.278,50 €, 399/1/50/36 Zeilen) Neue Version bereitstellen (gleiche URL), mit App-Token testen
 - [x] 5. App v21: Sammlung/EX aus der API statt data/sammlung.enc; Ändern/Löschen/Hinzufügen direkt speichern (statt Claude-Link)
-- [ ] 6. Alte Wege abschalten: geplante Aufgabe „TCG-Abgleich“ pausieren, Preis-Update-Aufgabe auf Google-Tabelle umstellen,
+- [x] 6. Alte Wege abschalten: geplante Aufgabe „TCG-Abgleich“ pausieren, Preis-Update-Aufgabe auf Google-Tabelle umstellen,
         Excel-Listen auf dem Laptop ins _Archiv, Verknüpfung zur Google-Tabelle auf den Desktop, CLAUDE.md/ABGLEICH.md/Skills anpassen
-- [ ] 7. Gegenprüfen: Summen Tabelle = App, Lukas zeigen
+- [x] 7. Gegenprüfen (06.12.): privat Tabelle 4.441,48 + 6.837,02 = 11.278,50 € = App
 
 ## Spalten
 Karten (alle Karten-Reiter): ID, Karte, Set, Set-Code, Nummer, Sprache, Zustand, Seltenheit, Anzahl, Box, EK/Stk,
@@ -34,7 +34,14 @@ eBay-Status, Notiz, Cardmarket-Pfad, Sprach-ID
 ## Nachtrag 05.12. (21:15)
 - [x] Teilmengen rausnehmen (App v22, Script v17: Aktion `artikelTeilen`)
 - [x] Preis-Update zweimal pro Woche: Sonntag 19:14 und Donnerstag 0:00 (geplante Aufgaben, laufen über Lukas' Chrome)
-- [ ] Cardmarket-Pfade für ALLE Zeilen der Masterliste eintragen (Gewerblich Karten zuerst, dann Privat Karten/Sealed ohne Pfad)
+- [x] (06.12.: 398 Karten-Zeilen mit Pfad, V1 = Standardversion gewählt; offen: GK-0349 BLK034 nicht gefunden; koreanische Karten haben keinen Cardmarket-Pfad → Preis über eBay verkauft) Cardmarket-Pfade für ALLE Zeilen der Masterliste eintragen (Gewerblich Karten zuerst, dann Privat Karten/Sealed ohne Pfad)
       und für Einkaufs-Artikel (Reiter „Bestand“) Marktwert pflegen. Vorgehen: in Lukas' Chrome Cardmarket-Suche je Karte
       (Set + Nummer + Sprache), Pfad = Teil nach /Products/Singles/ bzw. /Products/, Sprach-ID (1 EN, 3 DE, 6 CN, 7 JP, 10 KR),
       in Blöcken von ~25 Zeilen mit api('bestandMehrere') schreiben ('Cardmarket-Pfad', 'Sprach-ID'). Fortschritt hier notieren.
+
+## Nachtrag 06.12.
+- App v24: Bestand oben groß = Marktwert, Einkaufswert als Pille.
+- 280 koreanische Karten (ChatGPT-Bestandsaufnahme) als GK-0400 … GK-0569 in „Gewerblich Karten“ (170 Zeilen, gruppiert nach Code+Kategorie).
+  Namen über TCGdex (JP-Set, gleiche Nummern) + PokéAPI (DE-Namen). Trainer-/Stadion-Namen englisch mit „DE-Name unsicher“.
+  Notiz „Kategorie passt nicht zur Nummer, bitte prüfen“, wo ChatGPT „Full-Art“ bei einer normalen ex-Nummer angab.
+  Bilder: wo vorhanden Link aus der Liste (Bunjang/K-TCG Panda), sonst JP-Bild von assets.tcgdex.net als Platzhalter; KR-Bilder fehlen noch.
