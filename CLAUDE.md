@@ -3,8 +3,7 @@
 Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach diesem Stand. Wer etwas am Aufbau
 ändert, trägt es hier ein (und committet es), bevor er fertig meldet. Antworten an Lukas auf Deutsch, kurz.
 
-**Grundregel:** Bevor du eine Anweisung von Lukas ausführst, fasse kurz zusammen, wie du sie verstanden hast, und warte
-auf sein Okay. Bei Unsicherheit sowieso nachfragen. (Ausnahme: geplante Aufgaben, die er schon freigegeben hat.)
+**Grundregel:** Eindeutige Anweisungen direkt ausführen. Nur wenn etwas unklar ist, KURZ nachfragen. Antworten kurz halten.
 
 ## App
 - Statische Web-App (GitHub Pages aus diesem Repo), PC + Handy. Version: `APP_VERSION` in app.js,
