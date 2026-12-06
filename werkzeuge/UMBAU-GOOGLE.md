@@ -45,3 +45,8 @@ eBay-Status, Notiz, Cardmarket-Pfad, Sprach-ID
   Namen über TCGdex (JP-Set, gleiche Nummern) + PokéAPI (DE-Namen). Trainer-/Stadion-Namen englisch mit „DE-Name unsicher“.
   Notiz „Kategorie passt nicht zur Nummer, bitte prüfen“, wo ChatGPT „Full-Art“ bei einer normalen ex-Nummer angab.
   Bilder: wo vorhanden Link aus der Liste (Bunjang/K-TCG Panda), sonst JP-Bild von assets.tcgdex.net als Platzhalter; KR-Bilder fehlen noch.
+- Koreanische Karten auf Cardmarket: JP-Produkt mit Sprach-ID 10 (Filter Koreanisch). Monsterball-Holos (Pokéball-Stamp) =
+  Set „Pokemon-Card-151-Additionals“, Version V1 (V2 = Meisterball). Alle 170 KR-Zeilen haben Pfad + Preis (06.12., Wert 239,16 €).
+  Deutsche Namen der Trainer aus dem Cardmarket-Titel (de). GK-0457 = Zacian-V (S1W 046). GK-0349 Zekrom ex: Lukas sagt 034,
+  Cardmarket führt ihn als BLK033 → Pfad Black-Bolt/Zekrom-ex-V1-BLK033.
+- Cardmarket drosselt nach ~100 schnellen Abrufen (HTTP 429 + Cloudflare): 2 s Pause pro Abruf, bei 429 30 s warten.
