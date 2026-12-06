@@ -1,5 +1,5 @@
 // Offline-Cache für die App-Hülle. Daten kommen immer frisch von der Schnittstelle.
-const CACHE = 'reselling-v24';
+const CACHE = 'reselling-v25';
 const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'inventar.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

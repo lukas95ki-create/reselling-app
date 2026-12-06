@@ -12,6 +12,16 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
   `api()` (Apps-Script-URL + Token aus dem Einrichtungs-Link) gelesen/geschrieben. Das Apps-Script liegt NICHT in diesem Repo.
 - Sammlung (privat), Sealed-Langzeitbestand, 151C (gewerblich) und EX-Karten kommen aus `data/sammlung.enc`.
 
+## App für andere Nutzer (seit 06.12.2026)
+- Wer die App ohne Zugang öffnet, sieht einen 4-Schritte-Assistenten (`einrichtungZeigen` in app.js):
+  1. Vorlage kopieren (`VORLAGE_KOPIE`, leere Tabelle „Reselling-Buch (Vorlage)“ in Lukas' Drive, ID 1xXQMmszXad6VmH3iGHMduZ9vqxHFa9RJ6CZmM5Xknf4),
+  2. Apps Script → Neue Bereitstellung (Web-App) + Zugriff erlauben, 3. Menü „Verkäufe → ▶ Ersteinrichtung (neue Nutzer)“
+  (`appEinrichtenStart` in Code.gs: legt Blätter/Token/Automatik an, holt Cardmarket-Mails, zeigt + mailt den App-Link), 4. Link öffnen.
+- Die Vorlage muss „Jeder mit dem Link: Betrachter“ freigegeben sein (macht Lukas selbst). Keine Daten von Lukas in der Vorlage.
+- Mail-Adresse fällt auf die eigene Gmail zurück (`meineMail_()`), App-Adresse auf `APP_STANDARD`.
+- Ändert sich das Script, ist die Vorlage veraltet → neue Vorlage nach gleichem Muster bauen und `VORLAGE_KOPIE` anpassen.
+- eBay geht bei anderen Nutzern nur mit eigenen eBay-Entwickler-Zugangsdaten; Cardmarket läuft ohne.
+
 ## Bestand – EINE Masterliste in der Google-Tabelle (seit 05.12.2026)
 - Alles Wichtige: **`werkzeuge/MASTERLISTE.md`** (Reiter, IDs, API `bestandListe`/`bestandAendern`/`bestandMehrere`, wie Claude
   über Lukas' Chrome und die App-Funktion `api()` liest/schreibt, Karten erfassen, Preis-Update).

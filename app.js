@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -22,16 +22,43 @@ function cfgLaden() {
   try { S.cfg = JSON.parse(localStorage.getItem('rb_cfg') || 'null'); } catch (e) { S.cfg = null; }
 }
 
+// Leere Vorlage der Google-Tabelle (mit Script). Der Link öffnet „Kopie erstellen“ im eigenen Google-Konto.
+const VORLAGE_KOPIE = 'https://docs.google.com/spreadsheets/d/1xXQMmszXad6VmH3iGHMduZ9vqxHFa9RJ6CZmM5Xknf4/copy';
+
 function einrichtungZeigen(fehler) {
+  const schritt = (nr, titel, text) => `
+    <div class="karte" style="margin-top:12px">
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="flex:0 0 32px;height:32px;border-radius:50%;background:var(--akzent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${nr}</div>
+        <div style="flex:1"><h3 style="margin:4px 0 6px">${titel}</h3>${text}</div>
+      </div>
+    </div>`;
   inhalt().innerHTML = `
-    <h1>App einrichten</h1>
-    <div class="karte">
-      <p>Öffne auf diesem Gerät den <b>Einrichtungs-Link</b> aus deiner E-Mail
-      („App auf Handy/PC einrichten“). Dann ist alles fertig.</p>
-      <p class="leise klein">Die Mail schickst du dir in der Google-Tabelle über das Menü
-      <b>Verkäufe → App-Link per Mail senden</b>.</p>
-      ${fehler ? `<div class="hinweis">${esc(fehler)}</div>` : ''}
-      <details><summary class="klein leise">Manuell einrichten</summary>
+    <h1>Willkommen im Reselling-Buch</h1>
+    <p class="leise">Einmal einrichten (ca. 5 Minuten, am besten am PC). Deine Daten liegen danach nur in deiner eigenen Google-Tabelle.</p>
+    ${fehler ? `<div class="hinweis">${esc(fehler)}</div>` : ''}
+    ${schritt(1, 'Tabelle kopieren', `
+      <p>Mit deinem Google-Konto anmelden – am besten die Gmail-Adresse, an die deine <b>Cardmarket-Mails</b> kommen.
+      Dann auf <b>„Kopie erstellen“</b> klicken.</p>
+      <div class="knopfleiste"><a class="knopf" style="display:inline-block;text-decoration:none" href="${VORLAGE_KOPIE}" target="_blank" rel="noopener">Tabelle kopieren</a></div>`)}
+    ${schritt(2, 'Freischalten', `
+      <p>In deiner neuen Tabelle oben: <b>Erweiterungen → Apps Script</b>.<br>
+      Dort oben rechts blau <b>„Bereitstellen“ → „Neue Bereitstellung“</b> → unten <b>„Bereitstellen“</b>.</p>
+      <p>Google fragt nach Zugriff: <b>„Zugriff autorisieren“</b> → dein Konto wählen → <b>„Erweitert“</b> →
+      <b>„Verkaufsübersicht öffnen (unsicher)“</b> → <b>„Zulassen“</b>.</p>
+      <p class="leise klein">Die Warnung ist normal: Das Script gehört dir selbst und liest nur deine Verkaufs-Mails.</p>`)}
+    ${schritt(3, 'Einrichtung starten', `
+      <p>Zurück zur Tabelle, Seite neu laden. Oben im Menü <b>„Verkäufe“ → „▶ Ersteinrichtung (neue Nutzer)“</b>.
+      Falls Google nochmal fragt: wieder erlauben und den Menüpunkt nochmal klicken.</p>`)}
+    ${schritt(4, 'App öffnen – fertig', `
+      <p>Im Fenster auf <b>„App jetzt öffnen“</b> klicken. Fürs <b>Handy</b>: den Link aus der Mail
+      „App auf Handy/PC einrichten“ auf dem Handy öffnen, dann im Browser-Menü „Zum Startbildschirm hinzufügen“.</p>
+      <p class="leise klein">Deine Verkäufe werden ab jetzt alle 30 Minuten automatisch aus den Mails geholt.</p>`)}
+    <div class="karte" style="margin-top:12px">
+      <p class="klein"><b>Wichtig für Cardmarket:</b> Die Verkaufs-Mails von Cardmarket müssen in genau dieser Gmail ankommen.
+      Läuft dein Cardmarket-Konto über eine andere Mail-Adresse, richte dort eine Weiterleitung an deine Gmail ein.</p>
+      <p class="klein"><b>eBay:</b> eBay-Verkäufe brauchen eine extra eBay-Verbindung (Menü „Verkäufe“ → „eBay: …“). Die richtest du bei Bedarf später ein – Cardmarket läuft auch ohne.</p>
+      <details><summary class="klein leise">Schon eingerichtet? Manuell verbinden</summary>
         <label>Web-App-Adresse</label><input id="eUrl" placeholder="https://script.google.com/macros/s/…/exec">
         <label>Zugang (Token)</label><input id="eTok" type="password">
         <div class="knopfleiste"><button class="knopf" id="eOk">Speichern</button></div>
