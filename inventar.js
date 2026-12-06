@@ -253,10 +253,10 @@ function seiteInventar() {
     <div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}<button class="knopf klein keindruck" id="invNeu">+ Hinzufügen</button></div>
     ${samFehlt && bereich === 'privat' ? `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Sammlung konnte nicht geladen werden.' : 'Lade …'}</div></div>` : ''}
     <div class="hero" style="padding:18px 20px">
-      <div class="label">Warenwert (EK${sum.ekStk < sum.stk ? `, bekannt für ${sum.ekStk} von ${sum.stk} Stk` : ''})${gefiltert ? ' · gefiltert' : ''}</div>
-      <div class="gross" style="font-size:34px">${eur(sum.ek)}</div>
+      <div class="label">Marktwert${gefiltert ? ' · gefiltert' : ''}</div>
+      <div class="gross" style="font-size:34px">${eur(sum.markt)}</div>
       <div class="reihe-h">
-        <div class="pille"><div class="k">Marktwert</div><div class="w">${eur(sum.markt)}</div></div>
+        <div class="pille"><div class="k">Einkaufswert${sum.ekStk < sum.stk ? ` (EK für ${sum.ekStk} von ${sum.stk} Stk)` : ''}</div><div class="w">${eur(sum.ek)}</div></div>
         <div class="pille"><div class="k">möglicher Gewinn${sum.ekStk < sum.stk ? ' (nur mit EK)' : ''}</div><div class="w">${eur(sum.gewinn)}</div></div>
         <div class="pille"><div class="k">Stück</div><div class="w">${sum.stk.toLocaleString('de-DE')}</div></div>
       </div>
