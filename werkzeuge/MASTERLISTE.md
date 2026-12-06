@@ -46,3 +46,10 @@ schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung z
 - Einkaufs-Artikel (E-…) ordnet wie bisher `ekAktualisieren_` zu (SKU oder Suchbegriff).
 - Nicht zuordenbar → in der App rot „Bitte zuordnen“ mit den 3 wahrscheinlichsten Artikeln als Knöpfe (API `zuordnen` bzw. `bestandZuordnen`).
 - Manuelles Entfernen einer Zuordnung bucht die Masterlisten-Anzahl NICHT zurück – dann Anzahl in der App korrigieren.
+
+## Standard-Porto & Mix-Lots (seit 06.12.2026, Script v19)
+- Steht in der **Notiz** einer gewerblichen Masterlisten-Zeile `Porto: 1,80`, setzt `portoStandard_()` (Buchhaltung.gs, läuft am Anfang
+  von `ekAktualisieren_`) bei allen dieser Zeile zugeordneten Verkäufen ohne Porto diesen Wert.
+- **GS-0001** „Pokemon Karten Sammlung 100 Deutsch“ = eBay-Mix-Lot (75 normal + 25 Holo + 5 EX). EK/Stk 3,875 €
+  (75×0,01 + 25×0,025 + 5×0,50), Porto 1,80 €. Name = Anfang des eBay-Titels → Verkäufe werden automatisch zugeordnet,
+  solange Anzahl > 0. Neue Lots gepackt → Anzahl in der App erhöhen.
