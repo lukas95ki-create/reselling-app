@@ -44,6 +44,8 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 Cardmarket: nur private Verkäufer aus Deutschland, passende Sprache, Einzelkarten min. Near Mint,
 Marktpreis = Median der 5 günstigsten. Zu wenige DE-Angebote → EU, Notiz „EU-Verkäufer“. Kein 30-Tage-Schnitt/Trend.
 Nicht auf Cardmarket → eBay verkaufte Angebote. Cardmarket-Pfad „manuell“ = Preis von Lukas, nie automatisch ändern.
+**eBay-Verkaufspreis (06.12.2026):** nie zum Marktpreis. Marktpreis + 45 %, aufgerundet auf ,99 (z. B. 12,99 → 18,99; 1,50 → 2,99).
+Untergrenze: Variantenangebote 0,99 €, Einzelangebote 1,49 €. Koreanische Karten: Versand 0,95 € (Standardbrief).
 
 ## Weitere Werkzeuge von Lukas (nicht vergessen!)
 - **Kartenbild-Finder** (Repo `lukas95ki-create/kartenbild-finder`): holt Kartenbilder (Vorder-/Rückseite) von pokezentrum.de
