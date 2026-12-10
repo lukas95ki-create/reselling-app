@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -498,6 +498,10 @@ function seiteVerkaeufe() {
   const f = S.filter.v || (S.filter.v = { suche: '', monat: '', plattform: '', konto: '', nur: '' });
   if (!f.jahr) f.jahr = f.monat ? Number(f.monat.slice(0, 4)) : new Date().getFullYear();
   if (!f.offen) f.offen = {};
+  // Ansicht Monat/Jahr (v27): Standard = aktueller Monat; nur Filter ohne Monat (z. B. „EK fehlt“) → Jahr
+  const jetztM = iso(new Date()).slice(0, 7);
+  if (!f.ansicht) f.ansicht = (f.nur && !f.monat) ? 'jahr' : 'monat';
+  if (f.ansicht === 'monat') { if (!f.monat) f.monat = jetztM; f.jahr = Number(f.monat.slice(0, 4)); }
   const jahre = [...new Set(S.d.V.map(v => v.datum.getFullYear()).concat([new Date().getFullYear()]))].sort().reverse();
   const konten = [...new Set(S.d.V.map(kontoName))].sort();
   const basis = S.d.V.filter(v => v.datum.getFullYear() === f.jahr && (!f.konto || kontoName(v) === f.konto));
@@ -511,26 +515,51 @@ function seiteVerkaeufe() {
     storniert: ['Storniert / erstattet', v => /Storniert|Erstattet/.test(v.status)] };
   if (f.plattform) f.nur = f.plattform.toLowerCase(), f.plattform = '';
   if (!FILTER[f.nur || '']) f.nur = '';
-  const zaehl = k => basis.filter(FILTER[k][1]).length;
+  const zaehl = k => basis.filter(v => (f.ansicht !== 'monat' || v.monat === f.monat) && FILTER[k][1](v)).length;
   const passt = v => FILTER[f.nur || ''][1](v) && (!f.monat || v.monat === f.monat);
   const GA = basis.filter(aktiv), umsatzJ = r2(GA.reduce((x, v) => x + umsatzVon(v), 0));
   const k = { umsatz: umsatzJ, V: GA, gewinn: r2(GA.reduce((x, v) => x + (v.gewinn || 0), 0)), offen: GA.filter(v => v.gewinn === null).length };
+  const vonKonto = v => !f.konto || kontoName(v) === f.konto;
+  const istMonat = f.ansicht === 'monat';
+  const MZ = istMonat ? vkZahlen(S.d.V.filter(v => v.monat === f.monat && vonKonto(v))) : vkZahlen(basis);
+  const VZ = istMonat ? vkZahlen(S.d.V.filter(v => v.monat === monatPlus(f.monat, -1) && vonKonto(v)))
+    : vkZahlen(S.d.V.filter(v => v.datum.getFullYear() === f.jahr - 1 && vonKonto(v)));
+  const vgl = istMonat ? 'Vormonat' : String(f.jahr - 1);
+  const tabelle = istMonat ? '' : (() => {
+    const Z = [];
+    for (let m = 12; m >= 1; m--) { const key = f.jahr + '-' + String(m).padStart(2, '0'); const L = basis.filter(v => v.monat === key);
+      if (L.length) Z.push([key, vkZahlen(L)]); }
+    return Z.length ? `<div class="karte tabelle-scroll" style="margin-bottom:12px"><table>
+      <tr><th>Monat</th><th>Verk.</th><th>Umsatz</th><th>Gewinn</th><th>Ø Gewinn</th><th>Marge</th></tr>
+      ${Z.map(([key, z]) => `<tr class="klickbar" data-vmon="${key}"><td>${monatName(key)} ›</td><td>${z.n}</td><td>${eur(z.umsatz)}</td>
+        <td class="${z.gewinn >= 0 ? 'plus' : 'minus'}">${eur(z.gewinn)}${z.offen ? ` <span class="chip gelb">${z.offen} offen</span>` : ''}</td>
+        <td>${z.schnitt !== null ? eur(z.schnitt) : '–'}</td><td>${z.marge !== null ? z.marge + ' %' : '–'}</td></tr>`).join('')}
+      <tr class="gesamt"><td>Gesamt</td><td>${MZ.n}</td><td>${eur(MZ.umsatz)}</td><td>${eur(MZ.gewinn)}</td><td>${MZ.schnitt !== null ? eur(MZ.schnitt) : '–'}</td><td>${MZ.marge !== null ? MZ.marge + ' %' : '–'}</td></tr>
+    </table></div>` : '';
+  })();
   inhalt().innerHTML = `
     <h1>Verkäufe</h1>
     <div class="filter keindruck">
-      <div class="segment">${jahre.map(x => `<button data-vj="${x}" class="${x === f.jahr ? 'aktiv' : ''}">${x}</button>`).join('')}</div>
+      <div class="segment bereich"><button data-ansicht="monat" class="${istMonat ? 'aktiv' : ''}">Monat</button><button data-ansicht="jahr" class="${istMonat ? '' : 'aktiv'}">Jahr</button></div>
+      ${istMonat ? `<div class="segment"><button data-mnav="-1">‹</button><button class="aktiv" style="min-width:130px">${monatName(f.monat)}</button><button data-mnav="1" ${f.monat >= jetztM ? 'disabled style="opacity:.35"' : ''}>›</button></div>`
+        : `<div class="segment">${jahre.map(x => `<button data-vj="${x}" class="${x === f.jahr ? 'aktiv' : ''}">${x}</button>`).join('')}</div>`}
       <input id="fSuche" placeholder="Suchen: Artikel, Käufer, Bestellnr. …" value="${esc(f.suche)}">
       <select id="fKonto"><option value="">Alle Konten</option>${konten.map(x => `<option ${x === f.konto ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
     </div>
     <div class="chipleiste keindruck">${Object.entries(FILTER).map(([key, [name]]) => { const n = zaehl(key);
       return key && !n ? '' : `<button data-nur="${key}" class="${(f.nur || '') === key ? 'aktiv' : ''}">${name}<span class="zahl">${n}</span></button>`; }).join('')}
-      ${f.monat ? `<button class="aktiv" data-monweg="1">${monatName(f.monat)} ✕</button>` : ''}</div>
+      ${f.monat && !istMonat ? `<button class="aktiv" data-monweg="1">${monatName(f.monat)} ✕</button>` : ''}</div>
     <div class="kacheln mini">
-      <div class="kachel"><div class="wert">${eur(k.umsatz)}</div><div class="text">Umsatz ${f.jahr} (gewerblich)</div></div>
-      <div class="kachel"><div class="wert">${k.V.length}</div><div class="text">Verkäufe</div></div>
-      <div class="kachel nur-breit"><div class="wert">${k.V.length ? eur(r2(k.umsatz / k.V.length)) : '–'}</div><div class="text">Ø pro Verkauf</div></div>
-      <div class="kachel nur-breit"><div class="wert">${eur(k.gewinn)}</div><div class="text">Gewinn (${k.V.length - k.offen} mit EK)</div></div>
+      <div class="kachel"><div class="wert">${MZ.n}</div><div class="text">Verkäufe ${vkTrend(MZ.n, VZ.n, vgl, true)}</div></div>
+      <div class="kachel"><div class="wert">${eur(MZ.umsatz)}</div><div class="text">Umsatz ${vkTrend(MZ.umsatz, VZ.umsatz, vgl)}</div></div>
+      <div class="kachel"><div class="wert ${MZ.gewinn >= 0 ? 'plus' : 'minus'}">${eur(MZ.gewinn)}</div><div class="text">Gewinn ${vkTrend(MZ.gewinn, VZ.gewinn, vgl)}</div></div>
+      <div class="kachel"><div class="wert">${MZ.schnitt !== null ? eur(MZ.schnitt) : '–'}</div><div class="text">Ø Gewinn pro Verkauf</div></div>
+      <div class="kachel"><div class="wert">${MZ.marge !== null ? MZ.marge + ' %' : '–'}</div><div class="text">Marge (Gewinn ÷ Umsatz)</div></div>
+      <div class="kachel"><div class="wert">${eur(MZ.gebuehren)}</div><div class="text">Gebühren</div></div>
+      <div class="kachel"><div class="wert">${eur(MZ.porto)}</div><div class="text">Porto</div></div>
+      <div class="kachel ${MZ.offen ? 'warnung klickbar' : ''}" ${MZ.offen ? 'data-nur="ekfehlt"' : ''}><div class="wert">${MZ.offen}</div><div class="text">offen (EK/Porto fehlt)${MZ.offen ? ' ›' : ''}</div></div>
     </div>
+    ${tabelle}
     <div id="vListe"></div>`;
   const malen = () => {
     const s = (f.suche || '').toLowerCase().trim();
@@ -575,7 +604,22 @@ function seiteVerkaeufe() {
   document.querySelectorAll('[data-vj]').forEach(b => b.onclick = () => { f.jahr = Number(b.dataset.vj); f.monat = ''; f.offen = {}; seiteVerkaeufe(); });
   document.querySelectorAll('[data-nur]').forEach(b => b.onclick = () => { f.nur = b.dataset.nur; f.offen = {}; seiteVerkaeufe(); });
   document.querySelectorAll('[data-monweg]').forEach(b => b.onclick = () => { f.monat = ''; f.offen = {}; seiteVerkaeufe(); });
+  document.querySelectorAll('[data-ansicht]').forEach(b => b.onclick = () => { f.ansicht = b.dataset.ansicht; f.monat = f.ansicht === 'monat' ? (f.monat || jetztM) : ''; f.offen = {}; seiteVerkaeufe(); });
+  document.querySelectorAll('[data-mnav]').forEach(b => b.onclick = () => { const m = monatPlus(f.monat, Number(b.dataset.mnav)); if (m > jetztM) return; f.monat = m; f.offen = {}; seiteVerkaeufe(); });
+  document.querySelectorAll('[data-vmon]').forEach(b => b.onclick = () => { f.ansicht = 'monat'; f.monat = b.dataset.vmon; f.offen = {}; seiteVerkaeufe(); window.scrollTo(0, 0); });
 }
+
+// Kennzahlen einer Verkaufsliste (gewerblich, ohne Storno). Ø Gewinn/Marge nur aus Verkäufen mit fertigem Gewinn.
+function vkZahlen(L) {
+  const A = L.filter(aktiv), mit = A.filter(v => v.gewinn !== null);
+  const s = (X, fn) => r2(X.reduce((x, v) => x + (fn(v) || 0), 0));
+  const gewinn = s(mit, v => v.gewinn), uMit = s(mit, umsatzVon);
+  return { n: A.length, umsatz: s(A, umsatzVon), gewinn, gebuehren: s(A, v => v.gebuehren), porto: s(A, v => v.porto),
+    offen: A.length - mit.length, schnitt: mit.length ? r2(gewinn / mit.length) : null, marge: uMit ? Math.round(gewinn / uMit * 100) : null };
+}
+const monatPlus = (m, n) => { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const vkTrend = (a, b, vgl, stueck) => { const d = r2(a - b); if (!b && !a) return '';
+  return `<span class="${d >= 0 ? 'plus' : 'minus'}" title="ggü. ${vgl}">${d >= 0 ? '▲ +' : '▼ '}${stueck ? d : eur(d)}</span>`; };
 
 function aktionenVerbinden() {
   document.querySelectorAll('[data-grp]').forEach(k => k.onclick = () => {
