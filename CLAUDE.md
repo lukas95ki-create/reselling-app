@@ -10,6 +10,7 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
   gleichzeitig `CACHE` in sw.js und `?v=` in index.html hochzählen.
 - Verkaufsdaten (Einkauf, Bestand gewerblich, Verkäufe, Ausgaben) liegen in Lukas' Google-Tabelle und werden über
   `api()` (Apps-Script-URL + Token aus dem Einrichtungs-Link) gelesen/geschrieben. Das Apps-Script liegt NICHT in diesem Repo.
+- Seite „Verkäufe“ (ab v27): Umschalter Monat/Jahr, Kacheln (Verkäufe, Umsatz, Gewinn, Ø Gewinn, Marge, Gebühren, Porto, offen) mit Vergleich zum Vormonat/Vorjahr; Jahr = Monatstabelle. Rechnet über `vkZahlen()`.
 - Sammlung (privat), Sealed-Langzeitbestand, 151C (gewerblich) und EX-Karten kommen aus `data/sammlung.enc`.
 
 ## App für andere Nutzer (seit 06.12.2026)
