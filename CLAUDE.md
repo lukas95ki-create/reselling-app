@@ -53,6 +53,14 @@ Nicht auf Cardmarket → eBay verkaufte Angebote. Cardmarket-Pfad „manuell“ 
 - **Passt ein Preis nicht** (Gewinn unter der Regel, Preis von Lukas zu niedrig, oder Preis weit über dem Markt, sodass es kaum verkauft) → **Lukas Bescheid geben**, nicht still übernehmen.
 - Koreanische Karten: Versand 0,95 € (Standardbrief).
 
+## Einkaufspreise & Porto – Regeln von Lukas (10.12.2026)
+Fehlt bei einem Verkauf EK/Porto, damit füllen (App: `ekManuell` = EK gesamt, `portoSetzen`). Unklar → Lukas fragen.
+- Porto Booster: 1–2 Booster = 1,30 € (Kompaktbrief 1,10 € + Material); ab 3 Booster = 1,80 € (Großbrief).
+- Porto Boxen: 7 € pro Sendung bei 1–4 Boxen.
+- EK: 151C Surprises Box 25 €/Box · 151C Surprises Booster 1,50 €/Pack · 151C Journey Box 28 € · koreanische 151 Booster 7,30 €/Pack.
+- Ultra Pro Penny Sleeves + Booster (bzw. Reisegefährten): EK 4,50 €, Porto 1,80 € · Essence x Care Bears: EK 5 €, Porto 3 €.
+- 100er-Mix-Lots: EK wie GS-0001/GS-0002 (3,875 € / 2,695 €), Porto 1,80 €.
+
 ## Weitere Werkzeuge von Lukas (nicht vergessen!)
 - **Kartenbild-Finder** (Repo `lukas95ki-create/kartenbild-finder`): holt Kartenbilder (Vorder-/Rückseite) von pokezentrum.de
   (mit Erlaubnis). Quelle für Bilder von Einzelkarten-Angeboten.
