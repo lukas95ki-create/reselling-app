@@ -56,3 +56,10 @@ schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung z
 - **GS-0002** „Pokemon Karten Sammlung 100 Deutsch 3 V EX GX 15 Glitzer Holo“ = kleines Mix-Lot (82 normal + 15 Holo + 3 EX),
   EK/Stk 2,695 €, Porto 1,80 €, VK 9,99 €. Produktnamen müssen sich unterscheiden (sonst nicht eindeutig → keine Zuordnung).
 - EK-Sätze Lukas: Common 1 ct, Holo 2,5 ct, EX 50 ct pro Karte.
+
+## Porto-Automatik im Einkaufs-Bestand (seit 13.12.2026, Script v20)
+- `portoStandard_()` liest jetzt zusätzlich die Spalte „Notiz“ im Reiter `Bestand` (Einkaufsartikel E-…). Steht dort `Porto: x,xx`,
+  bekommen alle diesem Artikel zugeordneten Verkäufe ohne Porto diesen Wert (einmal pro Verkauf).
+- **E-2026-0002-1** (151C Surprise Slim Booster Box): Notiz `Porto: 7,00 € (pro Sendung, 1–4 Boxen)`. Bleibt im Reiter `Bestand`, NICHT in die Masterliste (sonst doppelt).
+- GS-0001/GS-0002 (100er-Lots): Porto jetzt 2,00 €.
+- Einzelkarten: keine Porto-Notiz (kommt im Januar 2027).

@@ -59,7 +59,8 @@ Fehlt bei einem Verkauf EK/Porto, damit füllen (App: `ekManuell` = EK gesamt, `
 - Porto Boxen: 7 € pro Sendung bei 1–4 Boxen.
 - EK: 151C Surprises Box 25 €/Box · 151C Surprises Booster 1,50 €/Pack · 151C Journey Box 28 € · koreanische 151 Booster 7,30 €/Pack.
 - Ultra Pro Penny Sleeves + Booster (bzw. Reisegefährten): EK 4,50 €, Porto 1,80 € · Essence x Care Bears: EK 5 €, Porto 3 €.
-- 100er-Mix-Lots: EK wie GS-0001/GS-0002 (3,875 € / 2,695 €), Porto 1,80 €.
+- 100er-Mix-Lots: EK wie GS-0001/GS-0002 (3,875 € / 2,695 €), Porto 2,00 € (seit 13.12.2026, automatisch über Notiz).
+- Einzelkarten: noch KEINE Porto-Automatik (Lukas: ab Januar 2027 individuell klären; mind. 1 € pro Sendung).
 
 ## Weitere Werkzeuge von Lukas (nicht vergessen!)
 - **Kartenbild-Finder** (Repo `lukas95ki-create/kartenbild-finder`): holt Kartenbilder (Vorder-/Rückseite) von pokezentrum.de
