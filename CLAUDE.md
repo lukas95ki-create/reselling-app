@@ -32,6 +32,7 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
   auf dem Laptop (werden ins _Archiv verschoben).
 - Apps Script: Projekt „Verkaufsübersicht“, Bestand-Code am Ende von Buchhaltung.gs (Kopie: werkzeuge/apps-script/Bestand.gs).
   Nach Änderungen: Bereitstellung BEARBEITEN → neue Version (gleiche URL).
+- EK-Zuordnung läuft automatisch über SKU/Suchbegriff (seit Script v21 Wort für Wort, Regeln in MASTERLISTE.md).
 
 ## Ordner TCG auf dem Laptop (`C:\Users\HP\Desktop\TCG`)
 - `Bestandslisten\` – nur noch Sicherungen; die Liste selbst ist die Google-Tabelle (Verknüpfung im Ordner)

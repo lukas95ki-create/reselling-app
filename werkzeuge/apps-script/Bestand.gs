@@ -226,6 +226,26 @@ function artikelTeilen_(d, quelle) {
   return { artikelId: d.artikelId, neu: neuId };
 }
 
+// ---------- Suchbegriff-Vergleich (v21; steht im Script direkt über ekAktualisieren_) ----------
+// Suchbegriff-Vergleich Wort für Wort statt als exakter Textblock.
+// Mehrere Suchbegriffe mit ; trennen. Alle Wörter müssen im Titel stehen, Reihenfolge egal,
+// Sonderzeichen/Akzente/Plural-s egal (Surprise = Surprises, Box = Boxen).
+function suchWoerter_(x) {
+  return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\/]+/g, ' ').trim()
+    .split(' ').filter(String).map(w => w === 'boxen' || w === 'boxes' ? 'box' : (w.length > 4 ? w.replace(/s$/, '') : w));
+}
+function suchbegriffPasst_(titel, such) {
+  const t = suchWoerter_(titel);
+  return String(such || '').split(';').some(s => { const w = suchWoerter_(s); return w.length > 0 && w.every(x => t.indexOf(x) >= 0); });
+}
+// true = Bestellung mit mehreren verschiedenen Artikeln. Ein „+“ im Produktnamen selbst (100er-Lot „EX GX + 15 Glitzer“) zählt nicht.
+function istSammelbestellung_(titel, produkte) {
+  if (!/ \+ /.test(titel)) return false;
+  const n = x => ' ' + suchWoerter_(x).join(' ') + ' ', teile = String(titel).split(' + ');
+  if (teile.length > 2) return true;
+  return !(produkte || []).some(p => n(p).trim() && n(titel).indexOf(n(p)) >= 0 && !teile.some(s => n(s).indexOf(n(p)) >= 0));
+}
+
 // ---------- Verkäufe ↔ Masterliste (gewerbliche Reiter) ----------
 const BS_GEWERBLICH = ['Gewerblich Karten', 'Gewerblich Sealed'];
 function bsNorm_(x) { return ' ' + String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\/]+/g, ' ').trim() + ' '; }
@@ -263,21 +283,21 @@ function bestandVerkaeufeZuordnen_() {
   vw.forEach(r => {
     const id = r[SP.ID - 1], datum = r[SP.DATUM - 1];
     if (!id || !(datum instanceof Date) || datum < ab || vergeben[id]) return;
-    if (r[SP.STATUS - 1] === 'Storniert' || istPrivat_(r) || r[SP.EK - 1] !== '') return;
-    const titel = String(r[SP.ARTIKEL - 1] || ''); if (/ \+ /.test(titel)) return;
+    if (/Storniert|Unbezahlt/.test(String(r[SP.STATUS - 1])) || istPrivat_(r) || r[SP.EK - 1] !== '') return;   // Unbezahlt: erst nach Zahlung
+    const titel = String(r[SP.ARTIKEL - 1] || ''); if (istSammelbestellung_(titel, zeilen.map(o => o['Produkt']))) return;
     const m = titel.match(/^(\d+)x /), menge = m ? Number(m[1]) : 1;
     const sku = String(r[SP.SKU - 1] || '').trim();
     let treffer = [];
     if (sku) treffer = zeilen.filter(o => sku.split(',').some(s => s.trim() === o.ID));
     if (!treffer.length) {
       // Einkaufs-Artikel mit passendem Suchbegriff haben Vorrang (die ordnet ekAktualisieren_ zu)
-      const t = titel.toLowerCase();
-      if (einkauf.some(e => t.indexOf(String(e[6]).toLowerCase()) >= 0)) return;
+      if (einkauf.some(e => suchbegriffPasst_(titel, e[6]))) return;
       const k = zeilen.filter(o => Number(o['Anzahl']) > 0 && bsPasst_(titel, o));
       const karten = {}; k.forEach(o => { karten[bsKartenKey_(o)] = true; });
       if (Object.keys(karten).length !== 1) return;          // nicht eindeutig → Lukas ordnet in der App zu
       treffer = k;
     }
+    if (treffer.reduce((x, o) => x + (Number(o['Anzahl']) || 0), 0) < menge) return;   // nicht genug Bestand → manuell
     let offen = menge;
     for (const o of treffer) {
       if (!offen) break;

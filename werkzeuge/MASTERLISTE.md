@@ -63,3 +63,12 @@ schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung z
 - **E-2026-0002-1** (151C Surprise Slim Booster Box): Notiz `Porto: 7,00 € (pro Sendung, 1–4 Boxen)`. Bleibt im Reiter `Bestand`, NICHT in die Masterliste (sonst doppelt).
 - GS-0001/GS-0002 (100er-Lots): Porto jetzt 2,00 €.
 - Einzelkarten: keine Porto-Notiz (kommt im Januar 2027).
+
+## Automatische EK-Zuordnung (seit 22.12.2026, Script v21)
+- Suchbegriffe werden **Wort für Wort** verglichen (`suchbegriffPasst_`): alle Wörter müssen im Verkaufstitel stehen, Reihenfolge,
+  Sonderzeichen und Plural-s egal. Mehrere Suchbegriffe mit `;` trennen. Produktart immer mit angeben („Box“), sonst passen auch einzelne Booster.
+- **E-2026-0002-1**: Suchbegriff `151C Surprise Box` (Cardmarket-Titel: „151C: Collect 151 Surprises Booster Box“).
+- Unbezahlte Verkäufe werden erst nach Zahlung zugeordnet (vorher kein Abzug vom Bestand); die Mail „Einkaufspreis fehlt“ kommt erst nach der Zuordnung.
+- „+“ im Titel = mehrere Artikel → manuell. Ausnahme: „+“ gehört zum Produktnamen (100er-Lots, `istSammelbestellung_`).
+- Reicht der Bestand nicht für die ganze Menge → manuell (keine Teilzuordnung).
+- Die Vorlage für andere Nutzer enthält diese Änderung noch nicht.
