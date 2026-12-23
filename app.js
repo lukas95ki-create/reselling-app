@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -1752,7 +1752,7 @@ function samAusMasterliste(d) {
     produkt: t(o.Produkt), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']),
     bereich: n.startsWith('Gewerblich') ? 'gewerblich' : 'privat', notiz: t(o.Notiz) })));
   const karten = zeilen('Privat Karten').map(o => ({ id: o.ID, blatt: 'Privat Karten', karte: t(o.Karte), set: t(o.Set), nummer: t(o.Nummer), sprache: t(o.Sprache),
-    zustand: t(o.Zustand), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'privat', notiz: t(o.Notiz) }));
+    zustand: t(o.Zustand), seltenheit: t(o.Seltenheit), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'privat', notiz: t(o.Notiz) }));
   const ex = zeilen('Gewerblich Karten').map(o => ({ id: o.ID, blatt: 'Gewerblich Karten', sprache: t(o.Sprache), karte: t(o.Karte), set: t(o.Set), set_code: t(o['Set-Code']),
     code: t(o.Kartencode), nummer: t(o.Nummer), anzahl: z(o.Anzahl), box: t(o.Box), seltenheit: t(o.Seltenheit), zustand: t(o.Zustand), ek_stk: z(o['EK/Stk']),
     preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'gewerblich', bundle: '', erfasst: samIsoDatum(o['Erfasst am']), sku: t(o.SKU), notiz: t(o.Notiz) }));

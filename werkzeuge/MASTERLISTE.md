@@ -72,3 +72,9 @@ schreiben (`Marktpreis/Stk`, `Preis-Stand`). Meldung: Wert heute, Veränderung z
 - „+“ im Titel = mehrere Artikel → manuell. Ausnahme: „+“ gehört zum Produktnamen (100er-Lots, `istSammelbestellung_`).
 - Reicht der Bestand nicht für die ganze Menge → manuell (keine Teilzuordnung).
 - Die Vorlage für andere Nutzer enthält diese Änderung noch nicht.
+
+## Sportkarten (seit 23.12.2026, App v28)
+- Eigene Kachel „Sportkarten“ im Bestand (gewerblich und privat). Keine neuen Reiter/Spalten: Sportkarten stehen in `Gewerblich Karten`/`Privat Karten`.
+  Die App erkennt sie am **Set** (Topps, Match Attax, Panini, Donruss, Upper Deck) oder an Seltenheit „Sportkarte“.
+- Serie (Black Edge, Infinity …) in `Seltenheit`, Kartennummer (BE6, 443) in `Nummer`. Varianten (z. B. Glitzerfolie) in `Seltenheit` dazuschreiben, dann eigene Zeile.
+- Nicht auf Cardmarket → Preis = Median der letzten verkauften eBay-Angebote dieser Karte (max. 9, ohne Sets), `Cardmarket-Pfad` = `manuell`, Notiz mit Anzahl der Verkäufe.

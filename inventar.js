@@ -13,7 +13,8 @@ const INV_KATS = [
   { k: 'etb', n: 'ETB / TTB', ic: '🧰' },
   { k: 'kollektion', n: 'Kollektion / Tin', ic: '🗃️' },
   { k: 'sonstiges', n: 'Booster / Blister / Sonstiges', ic: '🎴' },
-  { k: 'karten', n: 'Einzelkarten', ic: '🃏' }];
+  { k: 'karten', n: 'Einzelkarten', ic: '🃏' },
+  { k: 'sport', n: 'Sportkarten', ic: '⚽' }];
 const INV_UNTER = [
   { k: 'ex', n: 'EX-Karten (Doppelselten)' }, { k: 'pikachu', n: 'Pikachu-Rares (30th)' }, { k: 'promo', n: 'Promos' },
   { k: 'fullart', n: 'Full Arts / SAR / IR' }, { k: 'graded', n: 'Graded' }, { k: 'sonst', n: 'Sonstige Karten' }];
@@ -54,6 +55,10 @@ function invKatBuch(name) {
   const a = produktart(name);
   return { 'Display / Booster-Box': 'display', 'Top-Trainer-Box': 'etb', 'Booster-Bundle': 'bundle', 'Kollektion / Tin': 'kollektion', 'Einzelkarte': 'karten' }[a] || 'sonstiges';
 }
+// Sportkarten (Topps, Match Attax, Panini …) liegen in denselben Reitern wie die TCG-Karten; erkannt am Set, sonst an Seltenheit „Sportkarte“
+const INV_SPORT = /\b(topps|match attax|panini|donruss|upper deck|sportkarten?)\b/i;
+const invIstSport = (set, seltenheit) => { const t = String(set || '') + ' ' + String(seltenheit || ''); return INV_SPORT.test(t) && !/pok[eé]mon/i.test(t); };
+const invKatKarte = (set, seltenheit) => invIstSport(set, seltenheit) ? 'sport' : 'karten';
 function invUnter(name, set, seltenheit, zustand) {
   const n = String(name || ''), s = String(set || ''), r = String(seltenheit || '').toLowerCase(), z = String(zustand || '');
   if (/\b(psa|bgs|cgc|tag|ace)\s*\d/i.test(z + ' ' + n)) return 'graded';
@@ -129,7 +134,7 @@ function invDaten() {
       if (privatMenge[privatKey]) { abgezogen = Math.min(anzahl, privatMenge[privatKey]); anzahl -= abgezogen; privatMenge[privatKey] -= abgezogen; }
       if (anzahl <= 0) return;
       const preis = g.wertBekannt && g.anzahl ? g.wertSumme / g.anzahl : invZahl(p.preis_stk);
-      L.push({ id: 'x:' + invKartenKey(p.karte, p.nummer || p.code, p.sprache) + ':' + p.seltenheit, quelle: 'ex', bereich: 'gewerblich', kat: 'karten',
+      L.push({ id: 'x:' + invKartenKey(p.karte, p.nummer || p.code, p.sprache) + ':' + p.seltenheit, quelle: 'ex', bereich: 'gewerblich', kat: invKatKarte(p.set, p.seltenheit),
         unter: invUnter(p.karte, p.set, p.seltenheit, p.zustand), name: p.karte, set: p.set || '', code: p.code || p.nummer || '', sprache,
         anzahl, preis: preis !== null ? r2(preis) : null, ek: g.ekMenge === g.anzahl && g.ekMenge ? r2(g.ekSumme / g.ekMenge) : null,
         boxen: [...g.boxen].sort(), tage: invTage(g.erfasst), artikelId: '', seltenheit: p.seltenheit || '',
@@ -147,7 +152,7 @@ function invAusSealed(p, bereich) {
     zeilen: p.id ? [{ id: p.id, blatt: p.blatt, anzahl: invZahl(p.anzahl) || 0 }] : [], notiz: p.notiz || '' };
 }
 function invAusKarte(p, bereich) {
-  return { id: 'k:' + bereich + ':' + p.karte + ':' + p.set + ':' + p.nummer + ':' + p.sprache, quelle: 'sammlung', bereich, kat: 'karten',
+  return { id: 'k:' + bereich + ':' + p.karte + ':' + p.set + ':' + p.nummer + ':' + p.sprache, quelle: 'sammlung', bereich, kat: invKatKarte(p.set, p.seltenheit), seltenheit: p.seltenheit || '',
     unter: invUnter(p.karte, p.set, '', p.zustand), name: p.karte, set: p.set || '', code: p.nummer || '', sprache: invSprache(p.sprache),
     anzahl: invZahl(p.anzahl) || 0, preis: invZahl(p.preis_stk), ek: invZahl(p.ek_stk), boxen: [], tage: null, artikelId: '',
     zustand: p.zustand || '', bundleNein: false, such: '', zeilen: p.id ? [{ id: p.id, blatt: p.blatt, anzahl: invZahl(p.anzahl) || 0 }] : [], notiz: p.notiz || '' };
@@ -310,7 +315,7 @@ function seiteInventar() {
 
 function invZeile(e) {
   const wert = invWert(e), stufe = e.quelle === 'buch' && e.tage !== null ? ALTER_STUFEN.find(s => s.test(e.tage)) : null;
-  const typ = e.kat === 'karten' ? (INV_UNTER.find(u => u.k === e.unter) || {}).n : (e.typ || (INV_KATS.find(k => k.k === e.kat) || {}).n);
+  const typ = e.kat === 'sport' ? (e.seltenheit || 'Sportkarte') : e.kat === 'karten' ? (INV_UNTER.find(u => u.k === e.unter) || {}).n : (e.typ || (INV_KATS.find(k => k.k === e.kat) || {}).n);
   return `<div class="eintrag ohne-av inv-zeile klickbar ${e.bundleNein && e.bereich === 'gewerblich' ? 'inv-rot' : ''}" ${e.artikelId ? `data-artikel="${esc(e.artikelId)}"` : `data-inv="${esc(e.id)}"`}>
     <div class="haupt">${esc(e.name)}</div>
     <div class="rechts">${e.preis === null && e.ek === null ? '<span class="chip gelb">kein Preis</span>' : eur(r2(wert))}</div>
@@ -352,7 +357,7 @@ function invPrivatKopf() {
 // ---------- Ändern / Löschen / Hinzufügen ----------
 // Seit v21 (Masterliste in der Google-Tabelle): Änderungen gehen direkt über die API (bestandAendern/bestandMehrere).
 // Nur wenn die Tabelle noch die alte Bereitstellung hat, bleibt der Weg über eine vorausgefüllte Claude-Nachricht.
-const INV_BLATT = (bereich, kat) => (bereich === 'gewerblich' ? 'Gewerblich ' : 'Privat ') + (kat === 'karten' ? 'Karten' : 'Sealed');
+const INV_BLATT = (bereich, kat) => (bereich === 'gewerblich' ? 'Gewerblich ' : 'Privat ') + (kat === 'karten' || kat === 'sport' ? 'Karten' : 'Sealed');
 const invDirekt = e => SAM.quelle === 'tabelle' && e.zeilen && e.zeilen.length;
 function invAnClaude(text) {
   const q = 'Reselling-Buch – Bestand ändern:\n' + text + '\n\nBitte in der Masterliste (Google-Tabelle) eintragen.';
@@ -416,7 +421,7 @@ function invAendernDialog(e) {
 
 function invNeuDialog(bereich) {
   dialog(`<h2 style="margin-top:0">Hinzufügen</h2>
-    <div class="reihe"><div><label>Art</label><select id="nArt"><option value="karten">Einzelkarte</option><option value="sealed">Sealed (Display, Box, Booster …)</option></select></div>
+    <div class="reihe"><div><label>Art</label><select id="nArt"><option value="karten">Einzelkarte</option><option value="sport">Sportkarte (Topps, Panini …)</option><option value="sealed">Sealed (Display, Box, Booster …)</option></select></div>
       <div><label>Bereich</label><select id="nBer"><option ${bereich === 'privat' ? 'selected' : ''}>privat</option><option ${bereich === 'gewerblich' ? 'selected' : ''}>gewerblich</option></select></div></div>
     <label>Name / Produkt</label><input id="nName" placeholder="z. B. Glurak-ex (SAR) oder Fatale Flammen">
     <div class="reihe"><div><label>Set / Kategorie</label><input id="nSet" placeholder="z. B. 151 (SV2a) oder Display 36er"></div>
@@ -433,8 +438,8 @@ function invNeuDialog(bereich) {
     $('#nOk', box).onclick = () => {
       const v = id => $(id, box).value.trim(), name = v('#nName');
       if (!name) { toast('Name fehlt'); return; }
-      const karte = v('#nArt') === 'karten', pr = invZahlText(v('#nPreis')), ek = invZahlText(v('#nEk')), anz = invZahlText(v('#nAnz')) || 1, ber = v('#nBer');
-      const neu = karte ? { 'Karte': name, 'Set': v('#nSet'), 'Nummer': v('#nNr'), 'Sprache': v('#nSpr'), 'Zustand': v('#nZust'), 'Anzahl': anz, 'Box': v('#nBox'),
+      const sport = v('#nArt') === 'sport', karte = sport || v('#nArt') === 'karten', pr = invZahlText(v('#nPreis')), ek = invZahlText(v('#nEk')), anz = invZahlText(v('#nAnz')) || 1, ber = v('#nBer');
+      const neu = karte ? { 'Karte': name, 'Set': v('#nSet'), 'Nummer': v('#nNr'), 'Sprache': v('#nSpr'), 'Zustand': v('#nZust'), 'Seltenheit': sport && !invIstSport(v('#nSet')) ? 'Sportkarte' : '', 'Anzahl': anz, 'Box': v('#nBox'),
         'EK/Stk': ek === null ? '' : ek, 'Marktpreis/Stk': pr === null ? '' : pr, 'eBay-Status': ber === 'gewerblich' ? 'nicht gelistet' : '', 'Erfasst am': invHeute(),
         'Preis-Stand': pr === null ? '' : invHeute() }
         : { 'Produkt': name, 'Kategorie': v('#nSet'), 'Sprache': v('#nSpr'), 'Anzahl': anz, 'EK/Stk': ek === null ? '' : ek, 'Marktpreis/Stk': pr === null ? '' : pr };
