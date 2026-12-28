@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -87,8 +87,9 @@ async function laden(zeigeFehler) {
   const btn = $('#btnSync');
   btn.classList.add('dreht');
   try {
-    const j = await api('daten');
+    const [j] = await Promise.all([api('daten'), steuerLaden().catch(e => toast('Steuerdaten nicht geladen: ' + e.message))]);
     S.d = aufbereiten(j.daten);
+    steuerAnwenden();
     try { localStorage.setItem('rb_daten', JSON.stringify(j.daten)); } catch (e) { /* zu groß */ }
     zeichnen();
   } catch (e) {
@@ -173,7 +174,7 @@ function zeichnen() {
   const erl = erledigtListe(), pakete = zuVersenden().filter(v => !erl[v.id]).length;
   $('#navPakete').hidden = !pakete; $('#navPakete').textContent = pakete;
   ({ start: seiteStart, verkaeufe: seiteVerkaeufe, einkauf: seiteEinkauf, bestand: seiteBestand, ausgaben: seiteAusgaben,
-    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer })[S.seite]();
+    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer, topf: seiteTopf })[S.seite]();
   window.scrollTo(0, 0);
 }
 
@@ -216,7 +217,7 @@ function budgetKarte() {
     <div class="klein leise">Normal ${eur(b.budget)} pro Monat (${eur(jahresZiel())} ÷ 12)${b.drin < b.budget ? ' – wegen der Vormonate diesen Monat nur ' + eur(b.drin) : ''}.</div>
   </div>`;
 }
-const budgetLegende = () => `<div class="klein leise" style="margin-top:6px"><span style="display:inline-block;width:18px;border-top:2px dashed var(--text-2);vertical-align:middle"></span> Monatsbudget ${eur(monatsBudget())}
+const budgetLegende = () => regel() ? '' : `<div class="klein leise" style="margin-top:6px"><span style="display:inline-block;width:18px;border-top:2px dashed var(--text-2);vertical-align:middle"></span> Monatsbudget ${eur(monatsBudget())}
   &nbsp; <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--krit);vertical-align:middle"></span> Monat über Budget</div>`;
 
 const ohneEk = () => S.d.V.filter(v => v.datum >= S.d.buchAb && aktiv(v) && v.status !== 'Unbezahlt' && v.ek === null)
@@ -286,11 +287,11 @@ function monatsDiagramm(jahr, markiert) {
     const key = jahr + '-' + String(i + 1).padStart(2, '0');
     const V = S.d.V.filter(v => v.monat === key && aktiv(v));
     const wert = r2(V.reduce((s, v) => s + umsatzVon(v), 0)), b = monatsBudget();
-    const budgetText = wert > b ? `<br><span style="color:var(--krit)">⚠ ${eur(r2(wert - b))} über Monatsbudget</span>` : V.length ? `<br>✓ im Monatsbudget (${eur(b)})` : '';
+    const budgetText = regel() ? '' : wert > b ? `<br><span style="color:var(--krit)">⚠ ${eur(r2(wert - b))} über Monatsbudget</span>` : V.length ? `<br>✓ im Monatsbudget (${eur(b)})` : '';
     return { key, label: m, wert, tipp: tippMonat(monatName(key), V) + budgetText,
       blass: markiert && markiert.length && !markiert.includes(key) };
   });
-  return saeulen(D, i => auswertung({ jahr, monate: [D[i].key] }), 'Umsatz pro Monat ' + jahr, monatsBudget());
+  return saeulen(D, i => auswertung({ jahr, monate: [D[i].key] }), 'Umsatz pro Monat ' + jahr, regel() ? 0 : monatsBudget());
 }
 
 // Umsatz pro Tag eines Monats
@@ -399,11 +400,12 @@ function seiteStart() {
     <div class="raster zwei">
       <div class="karte"><div class="karte-kopf"><h3>Umsatz pro Monat</h3><span class="leise klein">${j}</span></div>${dia.html}${budgetLegende()}</div>
       <div style="display:flex;flex-direction:column;gap:14px">
-        ${budgetKarte()}
-        <div class="karte"><div class="karte-kopf"><h3>Kleinunternehmer-Grenze</h3></div>${grenzeRing(k)}</div>
+        ${regel() ? steuerKarte() : budgetKarte() + `<div class="karte"><div class="karte-kopf"><h3>Kleinunternehmer-Grenze</h3></div>${grenzeRing(k)}</div>
+        <p class="klein" style="margin:0"><a href="#" onclick="geheZu('topf');return false">Umsatzsteuerpflichtig ab 2027? Steuer-Topf einstellen →</a></p>`}
         <div class="karte"><div class="karte-kopf"><h3>Umsatz nach Konto</h3><span class="leise klein">${j}</span></div>${kontoBalken(k.V)}</div>
       </div>
     </div>
+    ${mailKarten()}
     <div class="schnell keindruck">
       <button onclick="geheZu('einkauf')"><b>🛒 Einkauf erfassen</b><span>mit Beleg-Foto</span></button>
       <button onclick="ausgabeDialog()"><b>🧾 Ausgabe erfassen</b><span>Versandmaterial, Abo …</span></button>
@@ -420,6 +422,7 @@ function seiteStart() {
     ${S.d.e.fehler && S.d.e.fehler !== '–' ? `<div class="hinweis klein">Letzter Abruf meldet: ${esc(S.d.e.fehler)}</div>` : ''}`;
   dia.verbinden();
   document.querySelectorAll('[data-konto]').forEach(z => z.onclick = () => auswertung({ jahr: j, monate: [], konto: z.dataset.konto }));
+  mailVerbinden();
   aktionenVerbinden();
 }
 
@@ -441,7 +444,7 @@ function zeileVerkauf(v) {
     <div class="avatar klein ${cm ? 'av-cm' : 'av-eb'}">${cm ? 'CM' : 'eB'}</div>
     <div class="vz-mitte"><div class="vz-titel" title="${esc(v.artikel)}">${esc(v.artikel)}</div>
       <div class="vz-unter">${dt(v.datum)} · ${esc(v.konto)}<span class="punkt-st ${st[0]}"></span>${esc(st[1])}${v.privat ? ' · 🏠 privat' : ''}${fehlt ? ' · <b class="warn-text">EK fehlt</b>' : ''}</div></div>
-    <div class="vz-rechts"><b>${eur(umsatzVon(v))}</b>${v.gewinn !== null && aktiv(v) ? `<div class="klein ${v.gewinn >= 0 ? 'plus' : 'minus'}">${v.gewinn >= 0 ? '+' : ''}${eur(v.gewinn)}</div>` : ''}</div>
+    <div class="vz-rechts"><b>${eur(umsatzVon(v))}</b>${v.gewinn !== null && aktiv(v) ? `<div class="klein ${v.gewinn >= 0 ? 'plus' : 'minus'}">${v.gewinn >= 0 ? '+' : ''}${eur(v.gewinn)}</div>` : ''}${v.st ? `<div class="klein ${v.st.klar ? 'leise' : 'warn-text'}" title="Umsatzsteuer (${steuerArtText(v.st)})">🏦 ${eur(v.st.ust)}</div>` : ''}</div>
     ${fehlt ? `<div class="vz-vorschlag"><b class="warn-text">Bitte zuordnen:</b> ${vs.length ? vs.map(k => `<button class="chip" data-vorschlag="${esc(v.id)}|${k.typ}|${esc(k.id)}" title="${esc(k.name)}">${esc(k.kurz)}</button>`).join('') : '<span class="leise klein">kein Vorschlag –</span>'}
       <button class="chip" data-zuordnen="${esc(v.id)}">Andere …</button></div>` : ''}
   </div>`;
@@ -557,6 +560,7 @@ function seiteVerkaeufe() {
       <div class="kachel"><div class="wert">${MZ.marge !== null ? MZ.marge + ' %' : '–'}</div><div class="text">Marge (Gewinn ÷ Umsatz)</div></div>
       <div class="kachel"><div class="wert">${eur(MZ.gebuehren)}</div><div class="text">Gebühren</div></div>
       <div class="kachel"><div class="wert">${eur(MZ.porto)}</div><div class="text">Porto</div></div>
+      ${ustJahr(f.jahr) ? `<div class="kachel klickbar" onclick="geheZu('topf')"><div class="wert">${eur(MZ.ust)}</div><div class="text">🏦 Umsatzsteuer ›</div></div>` : ''}
       <div class="kachel ${MZ.offen ? 'warnung klickbar' : ''}" ${MZ.offen ? 'data-nur="ekfehlt"' : ''}><div class="wert">${MZ.offen}</div><div class="text">offen (EK/Porto fehlt)${MZ.offen ? ' ›' : ''}</div></div>
     </div>
     ${tabelle}
@@ -574,7 +578,7 @@ function seiteVerkaeufe() {
       const M = proMonat[key], A = M.filter(aktiv);
       const umsatz = r2(A.reduce((x, v) => x + umsatzVon(v), 0)), gewinn = r2(A.reduce((x, v) => x + (v.gewinn || 0), 0));
       const offen = f.offen[key] !== undefined ? f.offen[key] : (allesAuf || i === 0);
-      const budget = umsatz > monatsBudget() ? `<span class="chip rot">⚠ über Budget</span>` : `<span class="chip gruen">✓ Budget</span>`;
+      const budget = regel() ? '' : umsatz > monatsBudget() ? `<span class="chip rot">⚠ über Budget</span>` : `<span class="chip gruen">✓ Budget</span>`;
       let tage = '';
       if (offen) {
         const proTag = {};
@@ -614,7 +618,7 @@ function vkZahlen(L) {
   const A = L.filter(aktiv), mit = A.filter(v => v.gewinn !== null);
   const s = (X, fn) => r2(X.reduce((x, v) => x + (fn(v) || 0), 0));
   const gewinn = s(mit, v => v.gewinn), uMit = s(mit, umsatzVon);
-  return { n: A.length, umsatz: s(A, umsatzVon), gewinn, gebuehren: s(A, v => v.gebuehren), porto: s(A, v => v.porto),
+  return { n: A.length, umsatz: s(A, umsatzVon), gewinn, gebuehren: s(A, v => v.gebuehren), porto: s(A, v => v.porto), ust: s(A, v => v.st && v.st.ust),
     offen: A.length - mit.length, schnitt: mit.length ? r2(gewinn / mit.length) : null, marge: uMit ? Math.round(gewinn / uMit * 100) : null };
 }
 const monatPlus = (m, n) => { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -747,6 +751,7 @@ function seiteEinkauf() {
         <div><label>Bestellnr. (optional)</label><input id="eBest"></div>
         <div><label>Versand €</label><input id="eVersand" inputmode="decimal" placeholder="0,00"></div>
       </div>
+      ${regel() ? `<label>Woher ist die Ware? (für die Steuer)</label><select id="eHerkunft">${HERKUNFT_WAHL('')}</select>` : ''}
       <div id="ePos">${positionHtml(0)}</div>
       <button class="knopf zwei klein" id="ePlus" style="margin-top:8px">+ weitere Position</button>
       <label>Beleg (Foto oder PDF)</label>
@@ -755,13 +760,16 @@ function seiteEinkauf() {
       <div class="summe"><span>Gesamt</span><span id="eSumme">0,00 €</span></div>
       <div class="knopfleiste"><button class="knopf" id="eSpeichern">Einkauf speichern</button></div>
     </div>
+    ${mailKarten()}
     <h2>Letzte Einkäufe</h2>
     <div class="liste">${E.slice(0, 30).map(e => `<div class="eintrag">
       <div class="avatar av-ek">EK</div>
       <div class="haupt" title="${esc(e.positionen)}">${esc(e.positionen)}</div><div class="rechts">${eur(e.gesamt)}</div>
       <div class="unter"><span>${esc(e.nr)}</span><span>${dt(e.datum)}</span><span>${esc(e.haendler)}</span><span>${esc(e.zahlungsart)}</span>
       ${e.beleg ? `<a href="${esc(e.beleg)}" target="_blank" rel="noopener">Beleg</a>` : '<span class="chip gelb">kein Beleg</span>'}
+      ${regel() && gueltig(e) && e.quelle !== 'Übernahme' ? `<a href="#" onclick="herkunftDialog('${esc(e.nr)}');return false">${herkunftChip(ST.d['E:' + e.nr])}</a>` : ''}
       ${e.status === 'Storniert' ? '<span class="chip rot">Storniert</span>' : ''}</div></div>`).join('') || '<div class="leer">Noch keine Einkäufe.</div>'}</div>`;
+  mailVerbinden();
   let n = 1;
   const summe = () => {
     let s = zahlEin($('#eVersand').value);
@@ -777,14 +785,18 @@ function seiteEinkauf() {
     })).filter(p => p.produkt);
     if (!pos.length) return toast('Bitte mindestens ein Produkt eintragen.');
     if (pos.some(p => !p.preisStueck)) return toast('Bitte bei jeder Position einen Preis eintragen.');
+    const herkunft = $('#eHerkunft') ? $('#eHerkunft').value : '';
+    if ($('#eHerkunft') && !herkunft && !confirm('Steuerart fehlt noch. Trotzdem speichern? Du kannst sie später nachtragen.')) return;
     const btn = $('#eSpeichern'); btn.disabled = true; btn.textContent = 'Speichere …';
     try {
       const beleg = await belegLesen($('#eBeleg').files[0]);
-      await speichern('einkaufNeu', {
+      const erg = await speichern('einkaufNeu', {
         datum: $('#eDatum').value, haendler: $('#eHaendler').value.trim(), shop: $('#eShop').value.trim(),
         bestellnr: $('#eBest').value.trim(), zahlungsart: $('#eZahl').value, versand: zahlEin($('#eVersand').value),
         notiz: $('#eNotiz').value.trim(), positionen: pos, beleg
       }, 'Einkauf gespeichert');
+      const nr = erg && erg.ergebnis && erg.ergebnis.belegNr;
+      if (herkunft && nr && await steuerSpeichern({ ['E:' + nr]: herkunft })) zeichnen();
     } catch (e) { btn.disabled = false; btn.textContent = 'Einkauf speichern'; }
   };
 }
@@ -928,6 +940,7 @@ function seiteAusgaben() {
       <div class="haupt">${esc(a.beschreibung || a.kategorie)}</div><div class="rechts">${eur(a.betrag)}</div>
       <div class="unter"><span>${esc(a.nr)}</span><span>${dt(a.datum)}</span><span>${esc(a.kategorie)}</span><span>${esc(a.haendler)}</span>
       ${a.beleg ? `<a href="${esc(a.beleg)}" target="_blank" rel="noopener">Beleg</a>` : '<span class="chip gelb">kein Beleg</span>'}
+      ${gueltig(a) && a.datum && ustJahr(a.datum.getFullYear()) ? `<button class="chip ${ST.d['X:' + a.nr] === 'r' ? 'gruen' : ''}" onclick="vstUmschalten('${esc(a.nr)}')">${ST.d['X:' + a.nr] === 'r' ? '✓ Vorsteuer ' + eur(vstAusgabe(a)) : 'ohne Vorsteuer'}</button>` : ''}
       ${a.status === 'Storniert' ? '<span class="chip rot">Storniert</span>' : ''}</div></div>`).join('') || '<div class="leer">Noch keine Ausgaben.</div>'}</div>`;
 }
 
@@ -941,6 +954,7 @@ function ausgabeDialog(vor) {
     <label>Beschreibung</label><input id="aBes" placeholder="z. B. 100 Luftpolsterumschläge" value="${esc(vor.beschreibung || '')}">
     <div class="reihe"><div><label>Händler</label><input id="aHae" value="${esc(vor.haendler || '')}"></div>
       <div><label>Zahlungsart</label><select id="aZahl">${ZAHLUNG.map(z => `<option>${z}</option>`).join('')}</select></div></div>
+    ${regel() ? `<label>Umsatzsteuer auf der Rechnung?</label><select id="aVst"><option value="n">Nein / weiß nicht (z. B. Briefmarken)</option><option value="r">Ja, Rechnung mit 19 % USt</option></select>` : ''}
     <label>Beleg (Foto oder PDF)</label><input id="aBel" type="file" accept="image/*,application/pdf">
     <div class="knopfleiste"><button class="knopf" id="aSp">Speichern</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
   box => {
@@ -948,10 +962,13 @@ function ausgabeDialog(vor) {
       const betrag = zahlEin($('#aBet', box).value);
       if (!betrag) return toast('Bitte Betrag eintragen.');
       $('#aSp', box).disabled = true;
+      const vst = $('#aVst', box) ? $('#aVst', box).value : '';
       try {
-        await speichern('ausgabeNeu', { datum: $('#aDat', box).value, betrag, kategorie: $('#aKat', box).value,
+        const erg = await speichern('ausgabeNeu', { datum: $('#aDat', box).value, betrag, kategorie: $('#aKat', box).value,
           beschreibung: $('#aBes', box).value.trim(), haendler: $('#aHae', box).value.trim(), zahlungsart: $('#aZahl', box).value,
           beleg: await belegLesen($('#aBel', box).files[0]) }, 'Ausgabe gespeichert');
+        const nr = erg && erg.ergebnis && erg.ergebnis.belegNr;
+        if (vst === 'r' && nr && await steuerSpeichern({ ['X:' + nr]: 'r' })) zeichnen();
       } catch (e) { $('#aSp', box).disabled = false; }
     };
   });
@@ -966,8 +983,9 @@ function euer(jahr) {
   const porto = V.reduce((s, v) => s + (v.porto || 0), 0);
   const sonst = {};
   S.d.A.filter(a => gueltig(a) && a.datum && a.datum.getFullYear() === jahr).forEach(a => { sonst[a.kategorie] = (sonst[a.kategorie] || 0) + a.betrag; });
-  const ausgaben = ware + gebuehren + porto + Object.values(sonst).reduce((s, x) => s + x, 0);
-  return { jahr, einnahmen: r2(einnahmen), ware: r2(ware), gebuehren: r2(gebuehren), porto: r2(porto), sonst, ausgaben: r2(ausgaben), ergebnis: r2(einnahmen - ausgaben) };
+  const ust = ustJahr(jahr) ? steuerSumme(jahrKeys(jahr)) : null;   // ab 2027: Zahllast ist Betriebsausgabe (hier im Jahr des Verkaufs)
+  const ausgaben = ware + gebuehren + porto + Object.values(sonst).reduce((s, x) => s + x, 0) + (ust ? ust.zahllast : 0);
+  return { jahr, ust, einnahmen: r2(einnahmen), ware: r2(ware), gebuehren: r2(gebuehren), porto: r2(porto), sonst, ausgaben: r2(ausgaben), ergebnis: r2(einnahmen - ausgaben) };
 }
 
 function monatsZeilen(jahr) {
@@ -978,7 +996,7 @@ function monatsZeilen(jahr) {
     const ek = S.d.E.filter(e => gueltig(e) && e.datum && iso(e.datum).slice(0, 7) === key).reduce((s, e) => s + e.gesamt, 0);
     const aus = S.d.A.filter(a => gueltig(a) && a.datum && iso(a.datum).slice(0, 7) === key).reduce((s, a) => s + a.betrag, 0);
     if (!V.length && !ek && !aus) continue;
-    zeilen.push({ key, anzahl: V.length, umsatz: r2(V.reduce((s, v) => s + umsatzVon(v), 0)),
+    zeilen.push({ key, anzahl: V.length, ust: r2(V.reduce((s, v) => s + (v.st ? v.st.ust : 0), 0)), umsatz: r2(V.reduce((s, v) => s + umsatzVon(v), 0)),
       gebuehren: r2(V.reduce((s, v) => s + (v.gebuehren || 0), 0)), porto: r2(V.reduce((s, v) => s + (v.porto || 0), 0)),
       gewinn: r2(V.reduce((s, v) => s + (v.gewinn || 0), 0)), offen: V.filter(v => v.gewinn === null).length,
       einkauf: r2(ek), ausgaben: r2(aus) });
@@ -1012,23 +1030,27 @@ function seiteBerichte() {
       <div class="karte"><div class="karte-kopf"><h3>Umsatz pro Monat</h3></div>${dia.html}${budgetLegende()}</div>
       <div class="karte"><div class="karte-kopf"><h3>Umsatz nach Konto</h3></div>${kontoBalken(k.V)}</div>
     </div>
+    <div class="karte klickbar keindruck" style="margin-top:14px;display:flex;gap:14px;align-items:center" onclick="geheZu('topf')">
+      <div style="font-size:28px">🏦</div>
+      <div style="flex:1"><b>Steuer-Topf ›</b><div class="klein leise">Umsatzsteuer, Differenzbesteuerung, Voranmeldung und wie viel du weglegen musst.</div></div>
+    </div>
     <div class="karte klickbar keindruck" style="margin-top:14px;display:flex;gap:14px;align-items:center" onclick="S.steuerJahr=${j};geheZu('steuer')">
       <div style="font-size:28px">🧾</div>
       <div style="flex:1"><b>Steuererklärung ${j} vorbereiten ›</b>
         <div class="klein leise">Checkliste, was noch fehlt, und welche Zahl in welches ELSTER-Feld gehört.</div></div>
     </div>
-    ${privatJahr.n ? `<div class="hinweis klein">🏠 <b>${privatJahr.n} Verkäufe ${j} als privat markiert</b> (${eur(privatJahr.summe)}) – zählen nicht zu Umsatz, Grenze und EÜR.
+    ${privatJahr.n ? `<div class="hinweis klein">🏠 <b>${privatJahr.n} Verkäufe ${j} als privat markiert</b> (${eur(privatJahr.summe)}) – zählen nicht zu Umsatz und EÜR.
       <a href="#" onclick="S.filter.v={suche:'',monat:'',plattform:'',konto:'',nur:'privat'};geheZu('verkaeufe');return false">Anzeigen ›</a></div>` : ''}
 
     <h2>Monate ${j}</h2>
     <div class="karte tabelle-scroll"><table>
-      <tr><th>Monat</th><th>Verk.</th><th>Umsatz</th><th>Budget</th><th>Gebühren</th><th>Porto</th><th>Gewinn</th><th>Einkauf</th><th>Ausgaben</th></tr>
+      <tr><th>Monat</th><th>Verk.</th><th>Umsatz</th>${ustJahr(j) ? '<th>USt</th>' : regel() ? '' : '<th>Budget</th>'}<th>Gebühren</th><th>Porto</th><th>Gewinn</th><th>Einkauf</th><th>Ausgaben</th></tr>
       ${M.map(x => `<tr class="klickbar" data-mk="${x.key}" title="Monat öffnen"><td>${monatName(x.key)} ›</td><td>${x.anzahl}</td><td>${eur(x.umsatz)}</td>
-        <td>${x.umsatz > monatsBudget() ? `<span class="chip rot">⚠ +${eur(r2(x.umsatz - monatsBudget()))}</span>` : `<span class="chip gruen">✓ passt</span>`}</td><td>${eur(x.gebuehren)}</td><td>${eur(x.porto)}</td>
+        ${ustJahr(j) ? `<td>${eur(x.ust)}</td>` : regel() ? '' : `<td>${x.umsatz > monatsBudget() ? `<span class="chip rot">⚠ +${eur(r2(x.umsatz - monatsBudget()))}</span>` : `<span class="chip gruen">✓ passt</span>`}</td>`}<td>${eur(x.gebuehren)}</td><td>${eur(x.porto)}</td>
         <td class="${x.gewinn >= 0 ? 'plus' : 'minus'}">${eur(x.gewinn)}${x.offen ? ` <span class="chip gelb">${x.offen} offen</span>` : ''}</td><td>${eur(x.einkauf)}</td><td>${eur(x.ausgaben)}</td></tr>`).join('')}
-      <tr class="gesamt"><td>Gesamt</td><td>${M.reduce((s, x) => s + x.anzahl, 0)}</td><td>${eur(sum('umsatz'))}</td><td>${sum('umsatz') > jahresZiel() ? `<span class="chip rot">⚠ über ${eur(jahresZiel())}</span>` : `<span class="chip gruen">✓ unter ${eur(jahresZiel())}</span>`}</td><td>${eur(sum('gebuehren'))}</td><td>${eur(sum('porto'))}</td><td>${eur(sum('gewinn'))}</td><td>${eur(sum('einkauf'))}</td><td>${eur(sum('ausgaben'))}</td></tr>
+      <tr class="gesamt"><td>Gesamt</td><td>${M.reduce((s, x) => s + x.anzahl, 0)}</td><td>${eur(sum('umsatz'))}</td>${ustJahr(j) ? `<td>${eur(sum('ust'))}</td>` : regel() ? '' : `<td>${sum('umsatz') > jahresZiel() ? `<span class="chip rot">⚠ über ${eur(jahresZiel())}</span>` : `<span class="chip gruen">✓ unter ${eur(jahresZiel())}</span>`}</td>`}<td>${eur(sum('gebuehren'))}</td><td>${eur(sum('porto'))}</td><td>${eur(sum('gewinn'))}</td><td>${eur(sum('einkauf'))}</td><td>${eur(sum('ausgaben'))}</td></tr>
     </table></div>
-    <p class="leise klein">„Gewinn“ = pro Verkauf (Preis + Versand − Gebühren − Porto − Einkaufspreis). „Offen“ = Einkaufspreis oder Porto fehlt. „Budget“ = Monatsziel ${eur(monatsBudget())} (${eur(jahresZiel())} ÷ 12). Zeile antippen = Monat öffnen.</p>
+    <p class="leise klein">„Gewinn“ = pro Verkauf (Preis + Versand − Gebühren − Porto − Einkaufspreis${ustJahr(j) ? ' − Umsatzsteuer + Vorsteuer' : ''}). „Offen“ = Einkaufspreis oder Porto fehlt.${regel() ? '' : ` „Budget“ = Monatsziel ${eur(monatsBudget())} (${eur(jahresZiel())} ÷ 12).`} Zeile antippen = Monat öffnen.</p>
 
     <h2>Was lohnt sich? Nach Produktart ${j}</h2>
     <div class="karte tabelle-scroll"><table>
@@ -1047,9 +1069,10 @@ function seiteBerichte() {
       <tr><td>Verkaufsgebühren (eBay, Cardmarket)</td><td>− ${eur(e.gebuehren)}</td></tr>
       <tr><td>Porto / Versandetiketten</td><td>− ${eur(e.porto)}</td></tr>
       ${Object.entries(e.sonst).map(([kat, b]) => `<tr><td>${esc(kat)}</td><td>− ${eur(r2(b))}</td></tr>`).join('')}
+      ${e.ust ? `<tr><td>Umsatzsteuer ans Finanzamt (Steuer − Vorsteuer)</td><td>− ${eur(e.ust.zahllast)}</td></tr>` : ''}
       <tr class="gesamt"><td>Ergebnis (Gewinn / Verlust)</td><td class="${e.ergebnis >= 0 ? 'plus' : 'minus'}">${eur(e.ergebnis)}</td></tr>
     </table></div>
-    <div class="hinweis klein">Kleinunternehmer (§19 UStG): keine Umsatzsteuer. Wareneinkauf zählt im Jahr der Zahlung.
+    <div class="hinweis klein">${e.ust ? 'Mit Umsatzsteuer: Beträge sind brutto, die Zahllast ans Finanzamt ist abgezogen (hier im Monat des Verkaufs, im Formular zählt der Tag der Zahlung).' : 'Kleinunternehmer (§19 UStG): keine Umsatzsteuer.'} Wareneinkauf zählt im Jahr der Zahlung.
       ${j === 2026 ? `<br>2026: Einkäufe vor dem ${dt(S.d.buchAb)} fehlen noch, solange sie nicht nachgetragen sind – das Ergebnis ist dann zu hoch.` : ''}
       <br>Vorbereitung für die Steuererklärung (Anlage EÜR) – ersetzt keine Steuerberatung.</div>
     <div class="karte keindruck" style="margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -1070,14 +1093,14 @@ function seiteBerichte() {
   dia.verbinden();
   const jahrFilter = x => x.datum && x.datum.getFullYear() === j;
   const z = n => (n === null || n === undefined) ? '' : String(n).replace('.', ',');
-  $('#xV').onclick = () => csv('Verkaeufe_' + j, ['Datum', 'Plattform', 'Konto', 'Bestellnr', 'Artikel', 'Käufer', 'Verkaufspreis', 'Versand', 'Gebühren', 'Porto', 'Erstattet', 'Einkaufspreis', 'Gewinn', 'Status', 'Sendungsnummer', 'Privat (nicht im Umsatz)'],
-    S.d.V.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(v => [dt(v.datum), v.plattform, v.konto, v.bestellnr, v.artikel, v.kaeufer, z(v.vk), z(v.versand), z(v.gebuehren), z(v.porto), z(v.erstattet), z(v.ek), z(v.gewinn), v.status, v.sendung, v.privat ? 'ja' : '']));
-  $('#xE').onclick = () => csv('Einkaeufe_' + j, ['Beleg-Nr', 'Datum', 'Händler', 'Shop', 'Bestellnr', 'Zahlungsart', 'Positionen', 'Warenwert', 'Versand', 'Gesamt', 'Beleg', 'Status'],
-    S.d.E.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(e => [e.nr, dt(e.datum), e.haendler, e.shop, e.bestellnr, e.zahlungsart, e.positionen, z(e.warenwert), z(e.versand), z(e.gesamt), e.beleg, e.status]));
-  $('#xA').onclick = () => csv('Ausgaben_' + j, ['Beleg-Nr', 'Datum', 'Kategorie', 'Beschreibung', 'Händler', 'Betrag', 'Zahlungsart', 'Beleg', 'Status'],
-    S.d.A.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(a => [a.nr, dt(a.datum), a.kategorie, a.beschreibung, a.haendler, z(a.betrag), a.zahlungsart, a.beleg, a.status]));
+  $('#xV').onclick = () => csv('Verkaeufe_' + j, ['Datum', 'Plattform', 'Konto', 'Bestellnr', 'Artikel', 'Käufer', 'Verkaufspreis', 'Versand', 'Gebühren', 'Porto', 'Erstattet', 'Einkaufspreis', 'Gewinn', 'Status', 'Sendungsnummer', 'Privat (nicht im Umsatz)', 'Steuerart', 'Umsatzsteuer'],
+    S.d.V.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(v => [dt(v.datum), v.plattform, v.konto, v.bestellnr, v.artikel, v.kaeufer, z(v.vk), z(v.versand), z(v.gebuehren), z(v.porto), z(v.erstattet), z(v.ek), z(v.gewinn), v.status, v.sendung, v.privat ? 'ja' : '', v.st ? steuerArtText(v.st) + (v.st.klar ? '' : ' (ungeklärt)') : '', v.st ? z(v.st.ust) : '']));
+  $('#xE').onclick = () => csv('Einkaeufe_' + j, ['Beleg-Nr', 'Datum', 'Händler', 'Shop', 'Bestellnr', 'Zahlungsart', 'Positionen', 'Warenwert', 'Versand', 'Gesamt', 'Beleg', 'Status', 'Steuerart', 'Vorsteuer'],
+    S.d.E.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(e => [e.nr, dt(e.datum), e.haendler, e.shop, e.bestellnr, e.zahlungsart, e.positionen, z(e.warenwert), z(e.versand), z(e.gesamt), e.beleg, e.status, (HERKUNFT[ST.d['E:' + e.nr]] || {}).lang || '', z(vstEinkauf(e))]));
+  $('#xA').onclick = () => csv('Ausgaben_' + j, ['Beleg-Nr', 'Datum', 'Kategorie', 'Beschreibung', 'Händler', 'Betrag', 'Zahlungsart', 'Beleg', 'Status', 'Vorsteuer'],
+    S.d.A.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(a => [a.nr, dt(a.datum), a.kategorie, a.beschreibung, a.haendler, z(a.betrag), a.zahlungsart, a.beleg, a.status, z(vstAusgabe(a))]));
   $('#xU').onclick = () => csv('EUER_' + j, ['Posten', 'Betrag'], [['Betriebseinnahmen', z(e.einnahmen)], ['Wareneinkauf', z(-e.ware)], ['Verkaufsgebühren', z(-e.gebuehren)],
-    ['Porto / Versandetiketten', z(-e.porto)]].concat(Object.entries(e.sonst).map(([kat, b]) => [kat, z(-r2(b))]), [['Ergebnis', z(e.ergebnis)]]));
+    ['Porto / Versandetiketten', z(-e.porto)]].concat(Object.entries(e.sonst).map(([kat, b]) => [kat, z(-r2(b))]), e.ust ? [['Umsatzsteuer ans Finanzamt', z(-e.ust.zahllast)]] : [], [['Ergebnis', z(e.ergebnis)]]));
   $('#xJ').onclick = async () => {
     const btn = $('#xJ'); btn.disabled = true; btn.textContent = 'Erstelle … (bis 1 Min.)';
     const neu = (name, kopf, zeilen) => ({ name, text: csvText(kopf, zeilen) });
@@ -1225,12 +1248,16 @@ function verkaufDialog(id) {
       ${v.erstattet ? zeile('− Erstattet', eur(v.erstattet)) : ''}
       ${zeile('− Gebühren', eur(v.gebuehren))}${zeile('− Porto / Etikett', eur(v.porto))}
       ${zeile('− Einkaufspreis', eur(v.ek), v.ekQuelle ? ` <span class="chip">${esc(v.ekQuelle)}</span>` : '')}
+      ${v.st ? zeile('− Umsatzsteuer', eur(v.st.ust), ` <span class="chip ${v.st.klar ? '' : 'gelb'}">${steuerArtText(v.st)}${v.st.klar ? '' : ' (unklar)'}</span>`) + zeile('+ Vorsteuer', eur(r2(v.st.vstGeb + v.st.vstEk))) : ''}
       <tr class="gesamt"><td>Gewinn</td><td class="${v.gewinn === null ? '' : v.gewinn >= 0 ? 'plus' : 'minus'}">${v.gewinn !== null ? eur(v.gewinn) : `<span class="chip gelb">${esc(v.gewinnText || 'offen')}</span>`}</td></tr>
     </table></div>
+    ${v.st ? `<div class="klein" style="margin-top:8px">${v.st.klar ? '' : `<b class="warn-text">${esc(v.st.grund)}.</b> `}Steuerart: <button class="chip" onclick="verkaufArtSetzen('${esc(v.id)}','19')">Normal 19 %</button>
+      ${v.ek !== null ? `<button class="chip" onclick="verkaufArtSetzen('${esc(v.id)}','25a')">Differenz § 25a</button>` : ''}
+      ${ST.d['V:' + v.id] ? `<button class="chip" onclick="verkaufArtSetzen('${esc(v.id)}','')">↺ automatisch</button>` : ''}</div>` : ''}
     ${z.length ? `<div class="klein" style="margin-top:8px">Aus Bestand: ${z.map(x => x.menge + '× ' + esc(x.artikelId)).join(', ')}</div>` : ''}
     <div class="klein" style="margin-top:8px">Status: <span class="chip">${esc(v.status)}</span> · Bestellnr. ${esc(v.bestellnr)}
       ${v.sendung ? ` · <a href="${trackingUrl(v.sendung, v.versender)}" target="_blank" rel="noopener">📦 Sendung verfolgen</a>` : ''}</div>
-    ${v.privat ? '<div class="hinweis klein">🏠 <b>Privatverkauf</b> – zählt nicht zu Umsatz, 25.000-€-Grenze und EÜR. Ändern im Reiter „Privat prüfen“ der Tabelle.</div>'
+    ${v.privat ? '<div class="hinweis klein">🏠 <b>Privatverkauf</b> – zählt nicht zu Umsatz und EÜR. Ändern im Reiter „Privat prüfen“ der Tabelle.</div>'
       : (v.plattform === 'Cardmarket' || v.konto !== 'Haupt') ? '<div class="klein leise" style="margin-top:6px">Gewerblich gezählt. War das privat? Im Reiter „Privat prüfen“ der Tabelle anhaken.</div>' : ''}
     <div class="knopfleiste">
       ${aktiv(v) ? `<button class="knopf" id="vdZu">${v.ek === null ? 'Einkauf zuordnen' : 'EK ändern'}</button>
@@ -1336,14 +1363,17 @@ function seiteSteuer() {
     <h2>ELSTER: Anlage EÜR ${j}</h2>
     <div class="karte tabelle-scroll"><table>
       <tr><th>Feld in ELSTER (Bezeichnung)</th><th>Betrag</th></tr>
-      <tr><td>Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer</td><td><b>${eur(e.einnahmen)}</b></td></tr>
+      ${e.ust ? `<tr><td>Umsatzsteuerpflichtige Betriebseinnahmen (netto)</td><td><b>${eur(r2(e.einnahmen - e.ust.ust))}</b></td></tr>
+      <tr><td>Vereinnahmte Umsatzsteuer</td><td><b>${eur(e.ust.ust)}</b></td></tr>` : `<tr><td>Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer</td><td><b>${eur(e.einnahmen)}</b></td></tr>`}
       <tr class="gesamt"><td>Summe Betriebseinnahmen</td><td>${eur(e.einnahmen)}</td></tr>
-      <tr><td>Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten</td><td><b>${eur(e.ware)}</b></td></tr>
-      <tr><td>Übrige unbeschränkt abziehbare Betriebsausgaben<div class="klein leise">Verkaufsgebühren eBay ${eur(gebuehrenEbay)} · Cardmarket ${eur(gebuehrenCm)} · Versandetiketten ${eur(e.porto)}${Object.entries(e.sonst).map(([k, b]) => ` · ${esc(k)} ${eur(r2(b))}`).join('')}</div></td><td><b>${eur(uebrige)}</b></td></tr>
+      <tr><td>Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten${e.ust ? ' (netto)' : ''}</td><td><b>${eur(e.ust ? r2(e.ware - e.ust.vstWare) : e.ware)}</b></td></tr>
+      <tr><td>Übrige unbeschränkt abziehbare Betriebsausgaben<div class="klein leise">Verkaufsgebühren eBay ${eur(gebuehrenEbay)} · Cardmarket ${eur(gebuehrenCm)} · Versandetiketten ${eur(e.porto)}${Object.entries(e.sonst).map(([k, b]) => ` · ${esc(k)} ${eur(r2(b))}`).join('')}${e.ust ? ' · abzüglich Vorsteuer' : ''}</div></td><td><b>${eur(e.ust ? r2(uebrige - e.ust.vstGeb - e.ust.vstAus) : uebrige)}</b></td></tr>
+      ${e.ust ? `<tr><td>Gezahlte Vorsteuerbeträge</td><td><b>${eur(e.ust.vst)}</b></td></tr>
+      <tr><td>An das Finanzamt gezahlte Umsatzsteuer<div class="klein leise">Hier laut Berechnung. Eintragen musst du, was im Jahr wirklich abgebucht wurde.</div></td><td><b>${eur(e.ust.zahllast)}</b></td></tr>` : ''}
       <tr class="gesamt"><td>Summe Betriebsausgaben</td><td>${eur(e.ausgaben)}</td></tr>
       <tr class="gesamt"><td>Gewinn → in die <b>Anlage G</b> übernehmen</td><td class="${e.ergebnis >= 0 ? 'plus' : 'minus'}">${eur(e.ergebnis)}</td></tr>
     </table></div>
-    <p class="leise klein">Als Kleinunternehmer trägst du alle Beträge <b>brutto</b> ein (so wie bezahlt). Die Zeilennummern ändern sich je nach Formularjahr – in ELSTER einfach nach der Bezeichnung suchen.
+    <p class="leise klein">${e.ust ? 'Mit Umsatzsteuer trägst du die Beträge <b>netto</b> ein, Steuer und Vorsteuer stehen in eigenen Feldern.' : 'Als Kleinunternehmer trägst du alle Beträge <b>brutto</b> ein (so wie bezahlt).'} Die Zeilennummern ändern sich je nach Formularjahr – in ELSTER einfach nach der Bezeichnung suchen.
       Werbegebühren von eBay („Anzeigen“) stecken in den Verkaufsgebühren; auf Wunsch kann man sie unter „Werbekosten“ eintragen – am Gewinn ändert das nichts.
       Erstattungen an Käufer sind von den Einnahmen schon abgezogen. Privat markierte Verkäufe sind nicht enthalten.</p>
 
@@ -1355,7 +1385,7 @@ function seiteSteuer() {
       <li><b>Anlage N</b> – nur wenn du angestellt warst (Werte von der Lohnsteuerbescheinigung)</li>
       <li><b>Anlage SO</b> – nur wenn du <i>privat</i> etwas innerhalb eines Jahres nach dem Kauf mit Gewinn verkauft hast (steuerfrei, solange alle solchen Gewinne im Jahr unter 1.000 € bleiben)</li>
       <li><b>Anlage KAP</b> – Kapitalerträge (z. B. Trade Republic); meist freiwillig, wenn die Steuer schon abgezogen wurde</li>
-      <li><b>Keine Umsatzsteuererklärung</b> als Kleinunternehmer – außer das Finanzamt fordert sie an</li>
+      ${e.ust ? '<li><b>Umsatzsteuererklärung</b> – Pflicht, zusätzlich zu den Voranmeldungen (Werte im Steuer-Topf)</li>' : '<li><b>Keine Umsatzsteuererklärung</b> als Kleinunternehmer – außer das Finanzamt fordert sie an</li>'}
       <li><b>Gewerbesteuererklärung</b> nur, wenn der Gewinn über 24.500 € liegt</li>
     </ul></div>
     <div class="knopfleiste keindruck">
@@ -1914,6 +1944,6 @@ cfgLaden();
 samLaden();
 if (!S.cfg) einrichtungZeigen();
 else {
-  try { const c = localStorage.getItem('rb_daten'); if (c) { S.d = aufbereiten(JSON.parse(c)); zeichnen(); } } catch (e) { /* egal */ }
+  try { const c = localStorage.getItem('rb_daten'); if (c) { S.d = aufbereiten(JSON.parse(c)); steuerAnwenden(); zeichnen(); } } catch (e) { /* egal */ }
   laden();
 }

@@ -399,3 +399,6 @@ div.et-bild { height: 120px; display: grid; place-items: center; color: var(--le
 .vz.vz-offen { border-left: 4px solid #d93025; background: color-mix(in srgb, #d93025 6%, transparent); }
 .vz-vorschlag { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; }
 .vz-vorschlag .chip { cursor: pointer; border: 1px solid var(--linie); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Chips als Knöpfe (Steuerart wählen, v29) */
+button.chip { border: 1px solid var(--linie); cursor: pointer; font-family: inherit; padding: 5px 11px; }

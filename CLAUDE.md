@@ -23,6 +23,24 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 - Ändert sich das Script, ist die Vorlage veraltet → neue Vorlage nach gleichem Muster bauen und `VORLAGE_KOPIE` anpassen.
 - eBay geht bei anderen Nutzern nur mit eigenen eBay-Entwickler-Zugangsdaten; Cardmarket läuft ohne.
 
+## Steuer ab 2027 (seit 28.12.2026, App v29, Script v22) – `steuer.js`
+- Lukas liegt 2026 über 25.000 €, ab 01.01.2027 Regelbesteuerung. Kleinunternehmer-Grenze und Monatsbudget sind bei ihm ausgeblendet
+  (`regel()`); für andere Nutzer bleiben sie, solange Kleinunternehmer eingestellt ist. 2026 selbst bleibt Kleinunternehmer (EÜR 2026 unverändert).
+- Speicher: Reiter „Steuer“ (Schlüssel/Wert) über `api('steuerListe')` / `api('steuerSetzen', {eintraege:{…}})`, Kopie: werkzeuge/apps-script/Steuer.gs.
+  `E:<Beleg-Nr>` Herkunft Einkauf: r = Händler-Rechnung 19 % (Vorsteuer), p = privat/Kleinunternehmer/§ 25a-Händler (Differenz), i = Import/keine Rechnung (19 %, keine Vorsteuer)
+  · `A:<Artikel-ID>` dasselbe für einen Artikel (E-…-1, GK-, GS-) · `X:<Ausgabe-Nr>` r/n · `V:<Verkauf-ID>` 19/25a von Hand
+  · `cfg:modus|turnus|est|karten` · `weg:<Jahr>` schon weggelegt · `P:<Schlüssel>` Einkauf aus Mail.
+- Rechnung: normal = Brutto × 19/119; Differenz = max(0, Brutto − EK) × 19/119 je Verkauf. Unklar oder EK fehlt → vorsichtig 19 % und Hinweis.
+  Vorsteuer: Einkäufe „r“ und Ausgaben „r“ erst ab Belegdatum 2027, dazu 19/119 der eBay-/Cardmarket-Gebühren.
+  `v.gewinn` ist ab 2027 nach Umsatzsteuer, Rohwert der Tabelle in `v.gewinnRoh`.
+- Seite „Steuer-Topf“ (`seiteTopf`): weglegen = Umsatzsteuer-Zahllast + Rücklage Einkommensteuer (Standard 25 %, grob).
+
+## Einkäufe aus Mails (geplante Aufgabe, täglich)
+- Nur Postfach lukas95.etrade@gmail.com (auch +bestellung). Andere Postfächer = privat.
+- Klar geschäftlich → `await mailUebernehmen(p)` im App-Tab. Unklar → `P:<Schlüssel>` = JSON (Aufbau in steuer.js bei `mailEinkaeufe`), Lukas tippt in der App
+  „Geschäftlich“ oder „Privat“. `P:… = ja/nein` heißt erledigt, nie noch einmal fragen.
+- Porto/Briefmarken/DHL-Marken NICHT als Ausgabe erfassen: Porto steht schon beim Verkauf (sonst doppelt). Unbezahlte Rechnungen erst nach Zahlung.
+
 ## Bestand – EINE Masterliste in der Google-Tabelle (seit 05.12.2026)
 - Alles Wichtige: **`werkzeuge/MASTERLISTE.md`** (Reiter, IDs, API `bestandListe`/`bestandAendern`/`bestandMehrere`, wie Claude
   über Lukas' Chrome und die App-Funktion `api()` liest/schreibt, Karten erfassen, Preis-Update).
