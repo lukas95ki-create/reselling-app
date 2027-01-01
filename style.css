@@ -416,3 +416,8 @@ button.chip { border: 1px solid var(--linie); cursor: pointer; font-family: inhe
 .eintrag.st-aufgabe.fertig { opacity: .6; } .eintrag.st-aufgabe.fertig .haupt { text-decoration: line-through; }
 .st-fuss { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .st-fuss:empty { display: none; }
 @media (max-width: 420px) { .nav button { font-size: 9.5px; } }
+
+/* Verkäufe: Umsatz und Gewinn pro Tag */
+.tag-kopf { gap: 10px; }
+.tag-zahlen { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.tag-gewinn { font-weight: 600; }

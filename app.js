@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -586,8 +586,10 @@ function seiteVerkaeufe() {
         M.forEach(v => (proTag[iso(v.datum)] || (proTag[iso(v.datum)] = [])).push(v));
         tage = Object.keys(proTag).sort().reverse().map(t => {
           const T = proTag[t], d = new Date(t + 'T12:00:00');
-          const tu = r2(T.filter(aktiv).reduce((x, v) => x + umsatzVon(v), 0));
-          return `<div class="tag-kopf"><span>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${T.length} ${T.length === 1 ? 'Verkauf' : 'Verkäufe'}</span><span>${eur(tu)}</span></div>${verkaufListe(T)}`;
+          // Tagesgewinn: nur Verkäufe mit fertigem Gewinn, der Rest steht als „offen“ daneben
+          const z = vkZahlen(T), fertig = z.n - z.offen;
+          const tg = !z.n ? '' : `<span class="tag-gewinn">Gewinn ${fertig ? `<b class="${z.gewinn >= 0 ? 'plus' : 'minus'}">${z.gewinn >= 0 ? '+' : ''}${eur(z.gewinn)}</b>` : ''}${z.offen ? `<span class="warn-text" title="Einkaufspreis oder Porto fehlt">${fertig ? ' · ' + z.offen + ' offen' : 'offen'}</span>` : ''}</span>`;
+          return `<div class="tag-kopf"><span>${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} · ${T.length} ${T.length === 1 ? 'Verkauf' : 'Verkäufe'}</span><span class="tag-zahlen"><span>${eur(z.umsatz)}</span>${tg}</span></div>${verkaufListe(T)}`;
         }).join('');
       }
       return `<div class="monat-karte ${offen ? 'offen' : ''}">
