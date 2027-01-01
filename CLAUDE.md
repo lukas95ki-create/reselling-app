@@ -43,6 +43,10 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 - `T:<Aufgabe>` erledigt am · `H:<Jahr>` Homeoffice-Tage (MM-TT, 6 €/Tag, max. 1.260 €, fließt in die EÜR) · `X:<Ausgabe-Nr>` = a: Ausland ohne USt (§ 13b, 0 €, aber melden).
 - Ob Lukas 2026 wirklich über 25.000 € lag, hängt an den noch nicht entschiedenen privaten Verkäufen (Cardmarket, eBay-Zweitkonto). Nie selbst als privat einstufen.
 
+- **Merken (Lukas, 01.01.2027):** Beim geplanten „Dropshipping“ sind das alles Privatleute → Differenzbesteuerung. Einkauf von Privat immer Steuerart `p`, aber nur mit
+  Nachweis (Name, Anschrift, Datum, Artikel, Preis). Gewerblicher Verkäufer → Rechnung prüfen (`r`, oder `p` nur bei Kleinunternehmer/§ 25a), Import → `i`.
+  Bei Kalkulationen Gewinn immer nach Steuer rechnen.
+
 ## Einkäufe aus Mails (geplante Aufgabe, täglich)
 - Nur Postfach lukas95.etrade@gmail.com (auch +bestellung). Andere Postfächer = privat.
 - Klar geschäftlich → `await mailUebernehmen(p)` im App-Tab. Unklar → `P:<Schlüssel>` = JSON (Aufbau in steuer.js bei `mailEinkaeufe`), Lukas tippt in der App
