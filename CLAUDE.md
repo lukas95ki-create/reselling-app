@@ -35,6 +35,14 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
   `v.gewinn` ist ab 2027 nach Umsatzsteuer, Rohwert der Tabelle in `v.gewinnRoh`.
 - Seite „Steuer-Topf“ (`seiteTopf`): weglegen = Umsatzsteuer-Zahllast + Rücklage Einkommensteuer (Standard 25 %, grob).
 
+## Bereich „Steuer“ (seit 01.01.2027, App v30) – `steuerseite.js`
+- Eigener Button in der Leiste (`seiteFinanzamt`, Seite `finanzamt`), Tabs Überblick / Absetzen / Aufgaben. Steuer-Topf, Ausgaben und Steuererklärung hängen darunter.
+  Lukas will die App als Haupt-App für alles Wichtige: Neues hier einbauen, nicht in extra Dokumente.
+- **Jahreswechsel:** Für die Umsatzsteuer zählt der Versandtag. 2026 verkauft, 2027 verschickt → `J:<Verkauf-ID>` = 27 (26 = bis 31.12. abgegeben), zählt als Januar 2027,
+  ohne Vorsteuer auf die Gebühren. Offene Pakete ab 10.12.2026 bekommen automatisch 27 (`jwMerken`), Lukas kann es ändern. EÜR-Einnahme bleibt 2026 (Zahlungseingang).
+- `T:<Aufgabe>` erledigt am · `H:<Jahr>` Homeoffice-Tage (MM-TT, 6 €/Tag, max. 1.260 €, fließt in die EÜR) · `X:<Ausgabe-Nr>` = a: Ausland ohne USt (§ 13b, 0 €, aber melden).
+- Ob Lukas 2026 wirklich über 25.000 € lag, hängt an den noch nicht entschiedenen privaten Verkäufen (Cardmarket, eBay-Zweitkonto). Nie selbst als privat einstufen.
+
 ## Einkäufe aus Mails (geplante Aufgabe, täglich)
 - Nur Postfach lukas95.etrade@gmail.com (auch +bestellung). Andere Postfächer = privat.
 - Klar geschäftlich → `await mailUebernehmen(p)` im App-Tab. Unklar → `P:<Schlüssel>` = JSON (Aufbau in steuer.js bei `mailEinkaeufe`), Lukas tippt in der App

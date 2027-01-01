@@ -55,11 +55,15 @@ const herkunftArtikel = id => {
   return /^G[KS]-/.test(id) ? (ST.d['cfg:karten'] || '') : '';
 };
 
+// Jahreswechsel: 2026 verkauft, aber erst 2027 verschickt (J:<ID> = 27) → zählt für die Umsatzsteuer als Januar 2027
+const jwSpaet = v => ST.d['J:' + v.id] === '27' && v.datum.getFullYear() === UST_AB - 1;
+const steuerDatum = v => jwSpaet(v) ? new Date(UST_AB, 0, 1, 12) : v.datum;
+
 /* Umsatzsteuer eines Verkaufs. probe = auch für Verkäufe vor 2027 rechnen (Testlauf).
  * → null (keine USt) oder { ust, basis (netto), art: '19' | '25a' | 'gemischt', klar, grund, vstEk, vstGeb } */
 function verkaufSteuer(v, probe) {
   if (!aktiv(v) || v.status === 'Unbezahlt') return null;
-  if (!probe && !ustJahr(v.datum.getFullYear())) return null;
+  if (!probe && !ustJahr(steuerDatum(v).getFullYear())) return null;
   const brutto = Math.max(0, umsatzVon(v)), hand = ST.d['V:' + v.id];
   let teile;
   const z = S.d.Z.filter(x => x.verkaufId === v.id && x.menge > 0 && x.artikelId);
@@ -81,7 +85,7 @@ function verkaufSteuer(v, probe) {
     if (t.h === 'r' && t.neu && t.ek !== null) vstEk += t.ek * UST;
   });
   ust = r2(ust);
-  return { ust, basis: ust / 0.19, art: arten.size > 1 ? 'gemischt' : [...arten][0], klar, grund, vstEk: r2(vstEk), vstGeb: r2((v.gebuehren || 0) * UST) };
+  return { ust, basis: ust / 0.19, art: arten.size > 1 ? 'gemischt' : [...arten][0], klar, grund, vstEk: r2(vstEk), vstGeb: jwSpaet(v) ? 0 : r2((v.gebuehren || 0) * UST) };   // Gebühren aus 2026: keine Vorsteuer
 }
 
 // Gewinn aller Verkäufe ab 2027 nach Umsatzsteuer rechnen (Rohwert der Tabelle bleibt in gewinnRoh)
@@ -96,24 +100,28 @@ function steuerAnwenden() {
 const vstEinkauf = e => gueltig(e) && e.datum && ustJahr(e.datum.getFullYear()) && ST.d['E:' + e.nr] === 'r' ? r2(e.gesamt * UST) : 0;
 const vstAusgabe = a => gueltig(a) && a.datum && ustJahr(a.datum.getFullYear()) && ST.d['X:' + a.nr] === 'r' ? r2(a.betrag * UST) : 0;
 
+// Ausland ohne USt (§ 13b): Steuer schuldest du, bekommst sie aber gleich als Vorsteuer zurück → 0 €, muss nur gemeldet werden
+const rcAusgabe = a => gueltig(a) && a.datum && ustJahr(a.datum.getFullYear()) && ST.d['X:' + a.nr] === 'a';
+
 /* Summen für eine Liste von Monaten ['2027-01', …] */
 function steuerSumme(keys, probe) {
   const imM = d => d && keys.includes(iso(d).slice(0, 7));
-  const o = { n: 0, ust19: 0, ust25: 0, basis: 0, vstWare: 0, vstGeb: 0, vstAus: 0, unklar: 0, gewinn: 0, ohneGewinn: 0 };
-  S.d.V.filter(v => imM(v.datum)).forEach(v => {
+  const o = { n: 0, ust19: 0, ust25: 0, basis: 0, vstWare: 0, vstGeb: 0, vstAus: 0, rc: 0, ustAlt: 0, unklar: 0, gewinn: 0, ohneGewinn: 0 };
+  S.d.V.filter(v => imM(probe ? v.datum : steuerDatum(v))).forEach(v => {
     const s = probe ? verkaufSteuer(v, true) : v.st; if (!s) return;
     o.n++; if (s.art === '25a') o.ust25 += s.ust; else o.ust19 += s.ust;
     o.vstGeb += s.vstGeb; if (!s.klar) o.unklar++;
+    if (!probe && jwSpaet(v)) { o.ustAlt += s.ust; o.gewinn -= s.ust; return; }   // Gewinn selbst gehört zu 2026
     const g = v.gewinnRoh === null ? null : v.gewinnRoh - s.ust + s.vstGeb + s.vstEk;
     if (g === null) o.ohneGewinn++; else o.gewinn += g;
   });
   if (!probe) {
     S.d.E.filter(e => imM(e.datum)).forEach(e => { o.vstWare += vstEinkauf(e); });
-    S.d.A.filter(a => gueltig(a) && imM(a.datum)).forEach(a => { const x = vstAusgabe(a); o.vstAus += x; o.gewinn -= a.betrag - x; });
+    S.d.A.filter(a => gueltig(a) && imM(a.datum)).forEach(a => { const x = vstAusgabe(a); o.vstAus += x; o.gewinn -= a.betrag - x; if (rcAusgabe(a)) o.rc += a.betrag; });
   }
   o.ust = r2(o.ust19 + o.ust25); o.basis = r2(o.ust / 0.19);
   o.vst = r2(o.vstWare + o.vstGeb + o.vstAus); o.zahllast = r2(o.ust - o.vst);
-  ['ust19', 'ust25', 'vstWare', 'vstGeb', 'vstAus', 'gewinn'].forEach(k => { o[k] = r2(o[k]); });
+  ['ust19', 'ust25', 'vstWare', 'vstGeb', 'vstAus', 'rc', 'ustAlt', 'gewinn'].forEach(k => { o[k] = r2(o[k]); });
   o.est = r2(Math.max(0, o.gewinn) * estSatz() / 100);
   return o;
 }
@@ -157,7 +165,7 @@ function seiteTopf() {
   const ohneArt = S.d.E.filter(e => gueltig(e) && e.quelle !== 'Übernahme' && !ST.d['E:' + e.nr]).sort((a, b) => b.datum - a.datum);
   const kachel = (w, txt) => `<div class="kachel"><div class="wert">${w}</div><div class="text">${txt}</div></div>`;
   inhalt().innerHTML = `
-    <h1>🏦 Steuer-Topf</h1>
+    <p class="klein keindruck" style="margin:0"><a href="#" onclick="geheZu('finanzamt');return false">← Steuer</a></p><h1>🏦 Steuer-Topf</h1>
     ${ST.lokal ? '<div class="hinweis klein">Das Google-Script kennt den Steuer-Speicher noch nicht. Eingaben auf dieser Seite gelten nur auf diesem Gerät.</div>' : ''}
     ${!an ? `<div class="hinweis">Eingestellt ist <b>Kleinunternehmer</b>: keine Umsatzsteuer. Ändern unten bei „Einstellungen“.</div>` : ''}
     ${jahre.length > 1 ? `<div class="filter keindruck"><div class="segment">${jahre.map(x => `<button data-tj="${x}" class="${x === j ? 'aktiv' : ''}">${x}</button>`).join('')}</div></div>` : ''}
@@ -186,7 +194,7 @@ function seiteTopf() {
     <div class="karte tabelle-scroll"><table><tr><th>Zeitraum</th><th>Umsätze 19 % netto (Kz 81)</th><th>Steuer</th><th>Vorsteuer (Kz 66)</th><th>ans Finanzamt</th><th>Frist</th></tr>
       ${Z.map(z => `<tr><td>${z.name}</td><td>${eur(z.s.basis)}</td><td>${eur(z.s.ust)}</td><td>${eur(z.s.vst)}</td><td><b>${eur(z.s.zahllast)}</b></td><td>${dt(ustFrist(j, z.ende))}</td></tr>`).join('')}
     </table></div>
-    <p class="leise klein">Bei Differenzbesteuerung steht in „netto“ nur der Aufschlag ohne Steuer. Werte vor der Abgabe mit den Belegen vergleichen, Vorsteuer gibt es nur mit richtiger Rechnung.</p>` : ''}
+    <p class="leise klein">Bei Differenzbesteuerung steht in „netto“ nur der Aufschlag ohne Steuer. Werte vor der Abgabe mit den Belegen vergleichen, Vorsteuer gibt es nur mit richtiger Rechnung.${Z.some(z => z.s.rc) ? '<br><b>Zusätzlich melden, Ausland ohne USt (§ 13b):</b> ' + Z.filter(z => z.s.rc).map(z => `${z.name}: ${eur(z.s.rc)} netto, Steuer ${eur(r2(z.s.rc * 0.19))}, gleich hohe Vorsteuer (Kz 67)`).join(' · ') + '. Firma in der EU: Kz 46/47, sonst Kz 84/85. Zu zahlen ist dafür nichts.' : ''}${Z.some(z => z.s.ustAlt) ? '<br>Enthalten sind Verkäufe aus ' + (UST_AB - 1) + ', die erst ' + UST_AB + ' verschickt wurden. <a href="#" onclick="steuerTab(\'jahreswechsel\');return false">Ansehen ›</a>' : ''}</p>` : ''}
 
     ${unklar.length ? `<h2>Verkäufe ohne Steuerart <span class="chip gelb">${unklar.length}</span></h2>
       <p class="leise klein" style="margin-top:-6px">Bis du wählst, rechnet die App mit 19 % vom ganzen Preis.</p>
@@ -242,7 +250,7 @@ function herkunftDialog(nr) {
   });
 }
 async function vstUmschalten(nr) {
-  if (await steuerSpeichern({ ['X:' + nr]: ST.d['X:' + nr] === 'r' ? 'n' : 'r' }, 'Gespeichert')) zeichnen();
+  if (await steuerSpeichern({ ['X:' + nr]: { r: 'a', a: 'n' }[ST.d['X:' + nr]] || 'r' }, 'Gespeichert')) zeichnen();
 }
 async function verkaufArtSetzen(id, art) { if (await steuerSpeichern({ ['V:' + id]: art }, 'Steuerart gespeichert')) { zeichnen(); verkaufDialog(id); } }
 Object.assign(window, { herkunftDialog, vstUmschalten, verkaufArtSetzen });

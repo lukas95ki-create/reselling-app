@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -92,6 +92,7 @@ async function laden(zeigeFehler) {
     steuerAnwenden();
     try { localStorage.setItem('rb_daten', JSON.stringify(j.daten)); } catch (e) { /* zu groß */ }
     zeichnen();
+    if (!ST.lokal) jwMerken();
   } catch (e) {
     if (String(e.message).includes('Token')) { einrichtungZeigen('Zugang ungültig – bitte neu einrichten.'); }
     else if (zeigeFehler || !S.d) toast('Laden fehlgeschlagen: ' + e.message);
@@ -170,11 +171,11 @@ function dialogZu() { $('#dialog').hidden = true; $('#dialogBox').innerHTML = ''
 function zeichnen() {
   if (!S.d) return;
   $('#stand').innerHTML = (S.d.e.letzteAktualisierung ? '<span class="nur-breit">Stand </span>' + new Date(S.d.e.letzteAktualisierung).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') + ' · ' : '') + '<span class="nur-breit">App </span>v' + APP_VERSION;
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === S.seite));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === (['topf', 'steuer', 'ausgaben'].includes(S.seite) ? 'finanzamt' : S.seite)));
   const erl = erledigtListe(), pakete = zuVersenden().filter(v => !erl[v.id]).length;
   $('#navPakete').hidden = !pakete; $('#navPakete').textContent = pakete;
   ({ start: seiteStart, verkaeufe: seiteVerkaeufe, einkauf: seiteEinkauf, bestand: seiteBestand, ausgaben: seiteAusgaben,
-    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer, topf: seiteTopf })[S.seite]();
+    berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer, topf: seiteTopf, finanzamt: seiteFinanzamt })[S.seite]();
   window.scrollTo(0, 0);
 }
 
@@ -932,7 +933,7 @@ function seiteAusgaben() {
   const jahr = new Date().getFullYear();
   const summe = A.filter(a => gueltig(a) && a.datum && a.datum.getFullYear() === jahr).reduce((s, a) => s + a.betrag, 0);
   inhalt().innerHTML = `
-    <h1>Ausgaben</h1>
+    <p class="klein keindruck" style="margin:0"><a href="#" onclick="steuerTab('absetzen');return false">← Was kann ich absetzen?</a></p><h1>Ausgaben</h1>
     <p class="leise klein">Alles, was keine Ware ist: Versandmaterial, Abos, Software, Porto ohne Bestellung … · ${jahr}: ${eur(r2(summe))}</p>
     <div class="knopfleiste keindruck" style="margin:0 0 12px"><button class="knopf" onclick="ausgabeDialog()">+ Ausgabe erfassen</button></div>
     <div class="liste">${A.map(a => `<div class="eintrag">
@@ -940,7 +941,7 @@ function seiteAusgaben() {
       <div class="haupt">${esc(a.beschreibung || a.kategorie)}</div><div class="rechts">${eur(a.betrag)}</div>
       <div class="unter"><span>${esc(a.nr)}</span><span>${dt(a.datum)}</span><span>${esc(a.kategorie)}</span><span>${esc(a.haendler)}</span>
       ${a.beleg ? `<a href="${esc(a.beleg)}" target="_blank" rel="noopener">Beleg</a>` : '<span class="chip gelb">kein Beleg</span>'}
-      ${gueltig(a) && a.datum && ustJahr(a.datum.getFullYear()) ? `<button class="chip ${ST.d['X:' + a.nr] === 'r' ? 'gruen' : ''}" onclick="vstUmschalten('${esc(a.nr)}')">${ST.d['X:' + a.nr] === 'r' ? '✓ Vorsteuer ' + eur(vstAusgabe(a)) : 'ohne Vorsteuer'}</button>` : ''}
+      ${gueltig(a) && a.datum && ustJahr(a.datum.getFullYear()) ? `<button class="chip ${ST.d['X:' + a.nr] === 'r' ? 'gruen' : ''}" onclick="vstUmschalten('${esc(a.nr)}')">${ST.d['X:' + a.nr] === 'r' ? '✓ Vorsteuer ' + eur(vstAusgabe(a)) : ST.d['X:' + a.nr] === 'a' ? 'Ausland ohne USt' : 'ohne Vorsteuer'}</button>` : ''}
       ${a.status === 'Storniert' ? '<span class="chip rot">Storniert</span>' : ''}</div></div>`).join('') || '<div class="leer">Noch keine Ausgaben.</div>'}</div>`;
 }
 
@@ -954,7 +955,7 @@ function ausgabeDialog(vor) {
     <label>Beschreibung</label><input id="aBes" placeholder="z. B. 100 Luftpolsterumschläge" value="${esc(vor.beschreibung || '')}">
     <div class="reihe"><div><label>Händler</label><input id="aHae" value="${esc(vor.haendler || '')}"></div>
       <div><label>Zahlungsart</label><select id="aZahl">${ZAHLUNG.map(z => `<option>${z}</option>`).join('')}</select></div></div>
-    ${regel() ? `<label>Umsatzsteuer auf der Rechnung?</label><select id="aVst"><option value="n">Nein / weiß nicht (z. B. Briefmarken)</option><option value="r">Ja, Rechnung mit 19 % USt</option></select>` : ''}
+    ${regel() ? `<label>Umsatzsteuer auf der Rechnung?</label><select id="aVst"><option value="n">Nein / weiß nicht (z. B. Briefmarken)</option><option value="r">Ja, Rechnung mit 19 % USt</option><option value="a">Ausland ohne USt (Reverse Charge)</option></select>` : ''}
     <label>Beleg (Foto oder PDF)</label><input id="aBel" type="file" accept="image/*,application/pdf">
     <div class="knopfleiste"><button class="knopf" id="aSp">Speichern</button><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`,
   box => {
@@ -968,7 +969,7 @@ function ausgabeDialog(vor) {
           beschreibung: $('#aBes', box).value.trim(), haendler: $('#aHae', box).value.trim(), zahlungsart: $('#aZahl', box).value,
           beleg: await belegLesen($('#aBel', box).files[0]) }, 'Ausgabe gespeichert');
         const nr = erg && erg.ergebnis && erg.ergebnis.belegNr;
-        if (vst === 'r' && nr && await steuerSpeichern({ ['X:' + nr]: 'r' })) zeichnen();
+        if ((vst === 'r' || vst === 'a') && nr && await steuerSpeichern({ ['X:' + nr]: vst })) zeichnen();
       } catch (e) { $('#aSp', box).disabled = false; }
     };
   });
@@ -984,8 +985,9 @@ function euer(jahr) {
   const sonst = {};
   S.d.A.filter(a => gueltig(a) && a.datum && a.datum.getFullYear() === jahr).forEach(a => { sonst[a.kategorie] = (sonst[a.kategorie] || 0) + a.betrag; });
   const ust = ustJahr(jahr) ? steuerSumme(jahrKeys(jahr)) : null;   // ab 2027: Zahllast ist Betriebsausgabe (hier im Jahr des Verkaufs)
-  const ausgaben = ware + gebuehren + porto + Object.values(sonst).reduce((s, x) => s + x, 0) + (ust ? ust.zahllast : 0);
-  return { jahr, ust, einnahmen: r2(einnahmen), ware: r2(ware), gebuehren: r2(gebuehren), porto: r2(porto), sonst, ausgaben: r2(ausgaben), ergebnis: r2(einnahmen - ausgaben) };
+  const home = hoBetrag(jahr);   // Tagespauschale Homeoffice
+  const ausgaben = ware + gebuehren + porto + home + Object.values(sonst).reduce((s, x) => s + x, 0) + (ust ? ust.zahllast : 0);
+  return { jahr, ust, home, einnahmen: r2(einnahmen), ware: r2(ware), gebuehren: r2(gebuehren), porto: r2(porto), sonst, ausgaben: r2(ausgaben), ergebnis: r2(einnahmen - ausgaben) };
 }
 
 function monatsZeilen(jahr) {
@@ -1069,6 +1071,7 @@ function seiteBerichte() {
       <tr><td>Verkaufsgebühren (eBay, Cardmarket)</td><td>− ${eur(e.gebuehren)}</td></tr>
       <tr><td>Porto / Versandetiketten</td><td>− ${eur(e.porto)}</td></tr>
       ${Object.entries(e.sonst).map(([kat, b]) => `<tr><td>${esc(kat)}</td><td>− ${eur(r2(b))}</td></tr>`).join('')}
+      ${e.home ? `<tr><td>Arbeiten von zu Hause (Tagespauschale)</td><td>− ${eur(e.home)}</td></tr>` : ''}
       ${e.ust ? `<tr><td>Umsatzsteuer ans Finanzamt (Steuer − Vorsteuer)</td><td>− ${eur(e.ust.zahllast)}</td></tr>` : ''}
       <tr class="gesamt"><td>Ergebnis (Gewinn / Verlust)</td><td class="${e.ergebnis >= 0 ? 'plus' : 'minus'}">${eur(e.ergebnis)}</td></tr>
     </table></div>
@@ -1336,7 +1339,7 @@ function seiteSteuer() {
   const sonstSumme = r2(Object.values(e.sonst).reduce((s, x) => s + x, 0));
   const uebrige = r2(e.gebuehren + e.porto + sonstSumme);
   inhalt().innerHTML = `
-    <h1>Steuererklärung ${j}</h1>
+    <p class="klein keindruck" style="margin:0"><a href="#" onclick="geheZu('finanzamt');return false">← Steuer</a></p><h1>Steuererklärung ${j}</h1>
     <div class="filter keindruck"><div class="segment">${jahre.map(x => `<button data-sj="${x}" class="${x === j ? 'aktiv' : ''}">${x}</button>`).join('')}</div></div>
     <div class="hero" style="padding:18px 20px">
       <div class="label">Gewinn ${j} laut deinen Daten (Anlage EÜR)</div>
@@ -1363,11 +1366,12 @@ function seiteSteuer() {
     <h2>ELSTER: Anlage EÜR ${j}</h2>
     <div class="karte tabelle-scroll"><table>
       <tr><th>Feld in ELSTER (Bezeichnung)</th><th>Betrag</th></tr>
-      ${e.ust ? `<tr><td>Umsatzsteuerpflichtige Betriebseinnahmen (netto)</td><td><b>${eur(r2(e.einnahmen - e.ust.ust))}</b></td></tr>
-      <tr><td>Vereinnahmte Umsatzsteuer</td><td><b>${eur(e.ust.ust)}</b></td></tr>` : `<tr><td>Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer</td><td><b>${eur(e.einnahmen)}</b></td></tr>`}
+      ${e.ust ? `<tr><td>Umsatzsteuerpflichtige Betriebseinnahmen (netto)</td><td><b>${eur(r2(e.einnahmen - e.ust.ust + e.ust.ustAlt))}</b></td></tr>
+      <tr><td>Vereinnahmte Umsatzsteuer</td><td><b>${eur(r2(e.ust.ust - e.ust.ustAlt))}</b></td></tr>` : `<tr><td>Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer</td><td><b>${eur(e.einnahmen)}</b></td></tr>`}
       <tr class="gesamt"><td>Summe Betriebseinnahmen</td><td>${eur(e.einnahmen)}</td></tr>
       <tr><td>Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten${e.ust ? ' (netto)' : ''}</td><td><b>${eur(e.ust ? r2(e.ware - e.ust.vstWare) : e.ware)}</b></td></tr>
       <tr><td>Übrige unbeschränkt abziehbare Betriebsausgaben<div class="klein leise">Verkaufsgebühren eBay ${eur(gebuehrenEbay)} · Cardmarket ${eur(gebuehrenCm)} · Versandetiketten ${eur(e.porto)}${Object.entries(e.sonst).map(([k, b]) => ` · ${esc(k)} ${eur(r2(b))}`).join('')}${e.ust ? ' · abzüglich Vorsteuer' : ''}</div></td><td><b>${eur(e.ust ? r2(uebrige - e.ust.vstGeb - e.ust.vstAus) : uebrige)}</b></td></tr>
+      ${e.home ? `<tr><td>Tagespauschale (Homeoffice)</td><td><b>${eur(e.home)}</b></td></tr>` : ''}
       ${e.ust ? `<tr><td>Gezahlte Vorsteuerbeträge</td><td><b>${eur(e.ust.vst)}</b></td></tr>
       <tr><td>An das Finanzamt gezahlte Umsatzsteuer<div class="klein leise">Hier laut Berechnung. Eintragen musst du, was im Jahr wirklich abgebucht wurde.</div></td><td><b>${eur(e.ust.zahllast)}</b></td></tr>` : ''}
       <tr class="gesamt"><td>Summe Betriebsausgaben</td><td>${eur(e.ausgaben)}</td></tr>
