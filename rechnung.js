@@ -90,11 +90,11 @@ function reStatus(x, d) {
   if (x.ref.startsWith('S:')) return ['aus', 'Stornorechnung zu ' + x.ref.slice(2)];
   if (D.storno[x.nr]) return ['aus', 'storniert durch ' + D.storno[x.nr]];
   if (reVeraltet(d)) return ['krit', 'Verkauf geändert, bitte stornieren'];
-  if (v && !aktiv(v)) return ['aus', 'Verkauf storniert'];
+  if (v && (!aktiv(v) || umsatzVon(v) <= 0)) return ['aus', v.privat ? 'Privatverkauf' : 'Verkauf ' + v.status.toLowerCase() + ', Rechnung gilt nicht'];
   if (x.ref === 'F') { const b = ST.d['RB:' + x.nr]; if (b) return ['gut', 'bezahlt am ' + dt(new Date(b + 'T12:00'))]; return d.faellig < iso() ? ['krit', 'überfällig seit ' + dt(new Date(d.faellig + 'T12:00'))] : ['warn', 'offen bis ' + dt(new Date(d.faellig + 'T12:00'))]; }
   const f = reFehlt(d); return f.length ? ['warn', f.join(' · ')] : ['gut', d.fest ? 'fertig, heruntergeladen' : 'fertig'];
 }
-const reLadbar = (x, d) => { const v = S.d.V.find(y => y.id === x.ref); return d && !reFehlt(d).length && (d.fest || !v || aktiv(v)); };
+const reLadbar = (x, d) => { const v = S.d.V.find(y => y.id === x.ref); return d && !reFehlt(d).length && (d.fest || !v || (aktiv(v) && umsatzVon(v) > 0)); };
 const reUeberfaellig = () => reDaten().L.filter(x => x.ref === 'F' && !reDaten().storno[x.nr] && !ST.d['RB:' + x.nr] && (jsonVon(ST.d['R:' + x.nr], {}).faellig || '9') < iso());
 
 // Bezahlte freie Rechnungen zählen wie ein Verkauf (Umsatz, Gewinn, Steuer). Wird in steuerAnwenden aufgerufen.
@@ -227,6 +227,13 @@ function seiteRechnungen() {
       <div class="knopfleiste"><button class="knopf zwei" onclick="dialogZu()">Abbrechen</button></div>`, box => box.querySelectorAll('[data-form]').forEach(b => b.onclick = () => { dialogZu(); reLaden(nrs, b.dataset.form); })); });
 }
 
+// Stornorechnung zu einer festgeschriebenen Rechnung; gibt die neue Nummer zurück
+async function reStornieren(nr) {
+  const d = reDok(reDaten().L.find(y => y.nr === nr)), m = n => n === undefined ? undefined : -n || 0;
+  const [sn] = await reAnhaengen(['S:' + nr], s => ({ ['R:' + s]: JSON.stringify(Object.assign({}, d, { nr: s, ref: 'S:' + nr, fest: undefined, datum: iso(), vom: d.datum, pos: d.pos.map(p => Object.assign({}, p, p.p !== undefined ? { p: -p.p } : {})),
+    ware: m(d.ware), versand: m(d.versand), erstattet: m(d.erstattet), brutto: m(d.brutto), b19: m(d.b19), netto: m(d.netto), ust: m(d.ust), firma: firma() })) }));
+  return sn;
+}
 function reDetail(nr) {
   const x = reDaten().L.find(y => y.nr === nr), d = x && reDok(x); if (!d) return toast('Rechnung nicht gefunden');
   const st = reStatus(x, d), v = S.d.V.find(y => y.id === x.ref), fehlt = reFehlt(d), storniert = reDaten().storno[nr], istS = x.ref.startsWith('S:'), z = (k, w) => `<tr><td>${k}</td><td style="white-space:normal">${w}</td></tr>`;
@@ -252,9 +259,7 @@ function reDetail(nr) {
     k('#rdSt', async () => {
       if (!confirm('Rechnung ' + nr + ' stornieren? Es entsteht eine Stornorechnung mit eigener Nummer.' + (v && aktiv(v) ? ' Der Verkauf bekommt danach eine neue Rechnung.' : ''))) return;
       try {
-        const m = n => n === undefined ? undefined : -n || 0;
-        const [sn] = await reAnhaengen(['S:' + nr], s => ({ ['R:' + s]: JSON.stringify(Object.assign({}, d, { nr: s, ref: 'S:' + nr, fest: undefined, datum: iso(), vom: d.datum, pos: d.pos.map(p => Object.assign({}, p, p.p !== undefined ? { p: -p.p } : {})),
-          ware: m(d.ware), versand: m(d.versand), erstattet: m(d.erstattet), brutto: m(d.brutto), b19: m(d.b19), netto: m(d.netto), ust: m(d.ust), firma: firma() })) }));
+        const sn = await reStornieren(nr);
         toast('Storniert: ' + sn); await rechnungenVergeben(); dialogZu(); zeichnen(); reDetail(sn);
       } catch (e) { toast('Fehler: ' + e.message); } });
   });

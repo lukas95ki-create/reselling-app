@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '32.1';
+const APP_VERSION = '33';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -92,7 +92,7 @@ async function laden(zeigeFehler) {
     steuerAnwenden();
     try { localStorage.setItem('rb_daten', JSON.stringify(j.daten)); } catch (e) { /* zu groß */ }
     zeichnen();
-    if (!ST.lokal) { await jwMerken(); await rechnungenVergeben(); }
+    if (!ST.lokal) { await jwMerken(); await stornoPflegen(); await rechnungenVergeben(); }
   } catch (e) {
     if (String(e.message).includes('Token')) { einrichtungZeigen('Zugang ungültig – bitte neu einrichten.'); }
     else if (zeigeFehler || !S.d) toast('Laden fehlgeschlagen: ' + e.message);
@@ -389,7 +389,7 @@ function zeileVerkauf(v) {
   const vs = fehlt ? verkaufVorschlaege(v) : [];
   return `<div class="vz klickbar ${v.status === 'Storniert' ? 'storno' : ''} ${fehlt ? 'vz-offen' : ''}" data-verkauf="${esc(v.id)}">
     <div class="avatar klein ${cm ? 'av-cm' : 'av-eb'}">${cm ? 'CM' : 'eB'}</div>
-    <div class="vz-mitte"><div class="vz-titel" title="${esc(v.artikel)}">${esc(v.artikel)}</div>
+    <div class="vz-mitte"><div class="vz-titel" title="${esc(v.artikel)}">${/Storniert|rstattet/.test(v.status) ? `<span class="chip rot st-marke">${esc(v.status)}</span> ` : ''}<span class="vz-name">${esc(v.artikel)}</span></div>
       <div class="vz-unter">${dt(v.datum)} · ${esc(v.konto)}<span class="punkt-st ${st[0]}"></span>${esc(st[1])}${v.privat ? ' · 🏠 privat' : ''}${fehlt ? ' · <b class="warn-text">EK fehlt</b>' : ''}</div></div>
     <div class="vz-rechts"><b>${eur(umsatzVon(v))}</b>${v.gewinn !== null && aktiv(v) ? `<div class="klein ${v.gewinn >= 0 ? 'plus' : 'minus'}">${v.gewinn >= 0 ? '+' : ''}${eur(v.gewinn)}</div>` : ''}${v.st ? `<div class="klein ${v.st.klar ? 'leise' : 'warn-text'}" title="Umsatzsteuer (${steuerArtText(v.st)})">🏦 ${eur(v.st.ust)}</div>` : ''}</div>
     ${fehlt ? `<div class="vz-vorschlag"><b class="warn-text">Bitte zuordnen:</b> ${vs.length ? vs.map(k => `<button class="chip" data-vorschlag="${esc(v.id)}|${k.typ}|${esc(k.id)}" title="${esc(k.name)}">${esc(k.kurz)}</button>`).join('') : '<span class="leise klein">kein Vorschlag –</span>'}
@@ -437,7 +437,7 @@ function verkaufListe(L) {
     const gew = G.filter(x => x.gewinn !== null && aktiv(x)), g = r2(gew.reduce((s, x) => s + x.gewinn, 0));
     return `<div class="vz klickbar gruppe" data-grp="${id}">
       <div class="avatar klein ${cm ? 'av-cm' : 'av-eb'}">${G.length}×</div>
-      <div class="vz-mitte"><div class="vz-titel" title="${esc(v.artikel)}">${esc(v.artikel)}</div>
+      <div class="vz-mitte"><div class="vz-titel" title="${esc(v.artikel)}">${/Storniert|rstattet/.test(v.status) ? `<span class="chip rot st-marke">${esc(v.status)}</span> ` : ''}<span class="vz-name">${esc(v.artikel)}</span></div>
         <div class="vz-unter">${G.length} Verkäufe · ${esc(v.konto)}<span class="punkt-st ${st[0]}"></span>${esc(st[1])} · <span class="vz-auf">aufklappen ▾</span></div></div>
       <div class="vz-rechts"><b>${eur(summe)}</b>${gew.length ? `<div class="klein ${g >= 0 ? 'plus' : 'minus'}">${g >= 0 ? '+' : ''}${eur(g)}</div>` : ''}</div>
     </div><div class="vz-unterliste" id="${id}" hidden>${G.map(zeileVerkauf).join('')}</div>`;
@@ -1134,13 +1134,14 @@ function verkaufDialog(id) {
   const zeile = (k, w, extra) => `<tr><td>${k}</td><td>${w}${extra || ''}</td></tr>`;
   dialog(`<div style="display:flex;gap:12px;align-items:center"><div class="avatar ${v.plattform === 'Cardmarket' ? 'av-cm' : 'av-eb'}" style="grid-row:auto">${v.plattform === 'Cardmarket' ? 'CM' : 'eB'}</div>
       <div><b>${esc(v.artikel)}</b><div class="klein leise">${dt(v.datum)} · ${esc(kontoName(v))} · Käufer ${esc(v.kaeufer)}</div></div></div>
+    ${stornoHinweis(v)}
     <div class="tabelle-scroll" style="margin-top:12px"><table>
       ${zeile('Verkaufspreis', eur(v.vk))}${zeile('+ Versand vom Käufer', eur(v.versand))}
       ${v.erstattet ? zeile('− Erstattet', eur(v.erstattet)) : ''}
       ${zeile('− Gebühren', eur(v.gebuehren))}${zeile('− Porto / Etikett', eur(v.porto))}
       ${zeile('− Einkaufspreis', eur(v.ek), v.ekQuelle ? ` <span class="chip">${esc(v.ekQuelle)}</span>` : '')}
       ${v.st ? zeile('− Umsatzsteuer', eur(v.st.ust), ` <span class="chip ${v.st.klar ? '' : 'gelb'}">${steuerArtText(v.st)}${v.st.klar ? '' : ' (unklar)'}</span>`) + zeile('+ Vorsteuer', eur(r2(v.st.vstGeb + v.st.vstEk))) : ''}
-      <tr class="gesamt"><td>Gewinn</td><td class="${v.gewinn === null ? '' : v.gewinn >= 0 ? 'plus' : 'minus'}">${v.gewinn !== null ? eur(v.gewinn) : `<span class="chip gelb">${esc(v.gewinnText || 'offen')}</span>`}</td></tr>
+      <tr class="gesamt"><td>Gewinn</td><td class="${v.gewinn === null || istStorniert(v) ? '' : v.gewinn >= 0 ? 'plus' : 'minus'}">${istStorniert(v) ? '<span class="chip">storniert, zählt nicht</span>' : v.gewinn !== null ? eur(v.gewinn) : `<span class="chip gelb">${esc(v.gewinnText || 'offen')}</span>`}</td></tr>
     </table></div>
     ${v.st ? `<div class="klein" style="margin-top:8px">${v.st.klar ? '' : `<b class="warn-text">${esc(v.st.grund)}.</b> `}Steuerart: <button class="chip" onclick="verkaufArtSetzen('${esc(v.id)}','19')">Normal 19 %</button>
       ${v.ek !== null ? `<button class="chip" onclick="verkaufArtSetzen('${esc(v.id)}','25a')">Differenz § 25a</button>` : ''}

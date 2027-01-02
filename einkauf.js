@@ -33,6 +33,7 @@ function zuTun(nurEinkauf) {
     ['🏦', S.d.E.filter(artOffen).length, 'Einkäufe ohne Steuerart', 'Woher kommt die Ware?', "einkaufZeigen('steuer')"]];
   const L = nurEinkauf ? ek : [
     ['📮', zuVersenden().filter(v => !erl[v.id]).length, 'Pakete verschicken', 'Packen, Etikett, abhaken', "geheZu('versand')"],
+    ['↩️', S.d.V.filter(wareOffen).length, 'Erstattet: Ware zurück?', 'Dann geht sie wieder in den Bestand', "wareOffenListe()"],
     ['📄', reUeberfaellig().length, 'Rechnungen überfällig', 'Noch kein Geld eingegangen', "S.filter.re={monat:'',zeig:'frei',suche:'',anzahl:40};geheZu('rechnungen')"],
     ...ek,
     ['🧾', ohneEk().length, 'Verkäufe ohne Einkaufspreis', 'Sonst fehlt der Gewinn', "filterSetzen('ekfehlt')"],

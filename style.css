@@ -292,7 +292,7 @@ div.et-bild { height: 120px; display: grid; place-items: center; color: var(--le
 .vz { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--linie); }
 .vz:first-child { border-top: 0; }
 .vz:hover { background: var(--flaeche-2); }
-.vz.storno { opacity: .55; }
+.vz.storno .avatar, .vz.storno .vz-rechts { opacity: .5; }
 .avatar.klein { width: 34px; height: 34px; border-radius: 10px; font-size: 11px; grid-row: auto; }
 .vz-titel { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vz-unter { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -506,3 +506,4 @@ button.kachel { text-align: left; color: var(--text); font: inherit; }
 .inv-reihe[hidden], .inv-info[hidden] { display: none; }
 .re-frage { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--linie); margin-top: 8px; }
 @media (max-width: 640px) { .hero.flach { padding: 12px 16px !important; } .hero.flach .gross { font-size: 26px !important; margin: 0 0 8px; } .hero.flach .reihe-h { flex-wrap: nowrap; overflow-x: auto; gap: 8px; } .hero.flach .pille { flex: 1 0 auto; padding: 7px 10px; } }
+.st-marke { padding: 1px 7px; font-size: 11px; } .vz.storno .vz-name { text-decoration: line-through; opacity: .65; }

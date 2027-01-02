@@ -31,6 +31,12 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 - Über 250 € ist die Anschrift des Käufers nötig, bei unklarer Steuerart ist das Laden gesperrt. Eigene Rechnungen (ohne eBay/Cardmarket) zählen ab Bezahlung als Verkauf (`reVerkaeufe`, ID `RE:<Nr>`).
 - Das Repo ist öffentlich: Name, Anschrift, Steuernummer von Lukas nur in seiner Tabelle, nie im Code.
 
+## Stornos (seit v33, Wunsch von Lukas 02.01.2027) – `storno.js`
+- eBay/Cardmarket-Stornos kommen über den normalen Abruf als Status „Storniert“/„Erstattet“/„Teilerstattet“. Nach jedem Laden räumt `stornoPflegen()` auf:
+  Ware zurück in den Bestand (E-… und GK-/GS-), „Verkauft“ → „Auf Lager“, schon festgeschriebene Rechnung → Stornorechnung (bei Teilerstattung danach neue Rechnung).
+- Voll erstattet: Lukas entscheidet in der App, ob die Ware zurückkam. `SB:<Verkauf-ID>` = zurueck | weg. Ist der Schlüssel gesetzt, wird nie noch einmal gebucht.
+- Zuordnungen stornierter Verkäufe deshalb NICHT zusätzlich von Hand zurückbuchen.
+
 ## App für andere Nutzer (seit 06.12.2026)
 - Wer die App ohne Zugang öffnet, sieht einen 4-Schritte-Assistenten (`einrichtungZeigen` in app.js):
   1. Vorlage kopieren (`VORLAGE_KOPIE`, leere Tabelle „Reselling-Buch (Vorlage)“ in Lukas' Drive, ID 1xXQMmszXad6VmH3iGHMduZ9vqxHFa9RJ6CZmM5Xknf4),
