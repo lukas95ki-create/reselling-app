@@ -13,6 +13,15 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 - Seite „Verkäufe“ (ab v27): Umschalter Monat/Jahr, Kacheln (Verkäufe, Umsatz, Gewinn, Ø Gewinn, Marge, Gebühren, Porto, offen) mit Vergleich zum Vormonat/Vorjahr; Jahr = Monatstabelle. Rechnet über `vkZahlen()`. Im Tageskopf stehen Umsatz und Gewinn des Tages, Verkäufe ohne EK/Porto als „offen“ (ab v31).
 - Sammlung (privat), Sealed-Langzeitbestand, 151C (gewerblich) und EX-Karten kommen aus `data/sammlung.enc`.
 
+## Version 2 zum Testen (seit 02.01.2027) – Ordner `v2/`
+- Adresse: …/reselling-app/v2/ – gleiche Google-Tabelle, gleicher Zugang wie Version 1. Version 1 (Hauptordner) bleibt unverändert, bis Lukas sich entscheidet.
+  Speicherstand davor: Branch `speicherstand-2027-01-02`. Solange beide laufen: Korrekturen an Rechenlogik in BEIDEN Ordnern machen.
+  Version in v2: `APP_VERSION` (app.js), `CACHE` (sw.js, muss mit `reselling-v2-` anfangen), `?v=` (index.html).
+- `v2/einkauf.js`: Einkauf als Dashboard (Knopf → Fenster), Startseite mit „Zu erledigen“, Handy-Menü „Mehr“.
+- **Wohin ging die Ware?** `W:<Beleg-Nr>` im Steuer-Speicher: b = Bestand, d = direkt an den Kunden (Dropshipping), p = privat. Ohne Eintrag: „Direktversand“ im Namen → d, sonst b.
+  d zählt als Ausgabe, aber nicht zum Bestand, und wird einem Verkauf zugeordnet. p zählt weder als Ausgabe noch zum Bestand (Artikel in der Tabelle: Status „Privat“, Notiz „privater Einkauf“).
+  Version 1 kennt `W:` nicht und zeigt Direkt-Ware weiter im Bestand und private Einkäufe weiter als Ausgabe.
+
 ## App für andere Nutzer (seit 06.12.2026)
 - Wer die App ohne Zugang öffnet, sieht einen 4-Schritte-Assistenten (`einrichtungZeigen` in app.js):
   1. Vorlage kopieren (`VORLAGE_KOPIE`, leere Tabelle „Reselling-Buch (Vorlage)“ in Lukas' Drive, ID 1xXQMmszXad6VmH3iGHMduZ9vqxHFa9RJ6CZmM5Xknf4),
@@ -48,7 +57,7 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
   Bei Kalkulationen Gewinn immer nach Steuer rechnen.
 
 ## Einkäufe aus Mails (geplante Aufgabe, täglich)
-- Nur Postfach lukas95.etrade@gmail.com (auch +bestellung). Andere Postfächer = privat.
+- Postfächer (Lukas, 02.01.2027): lukas95.etrade@gmail.com (auch +bestellung), lukas.ebert95@gmail.com und wurpaas@gmail.com. In den letzten beiden eindeutig Privates überspringen.
 - Klar geschäftlich → `await mailUebernehmen(p)` im App-Tab. Unklar → `P:<Schlüssel>` = JSON (Aufbau in steuer.js bei `mailEinkaeufe`), Lukas tippt in der App
   „Geschäftlich“ oder „Privat“. `P:… = ja/nein` heißt erledigt, nie noch einmal fragen.
 - Porto/Briefmarken/DHL-Marken NICHT als Ausgabe erfassen: Porto steht schon beim Verkauf (sonst doppelt). Unbezahlte Rechnungen erst nach Zahlung.
