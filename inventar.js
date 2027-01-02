@@ -286,7 +286,7 @@ function seiteInventar() {
     ${f.kat || f.alle ? `<nav class="pfad" aria-label="Pfad"><button data-pfad="0">Bestand</button>${f.kat ? `<span>›</span>${gewaehlt ? `<button data-pfad="1">${katInfo.n}</button><span>›</span><b>${esc(f.pokemon || f.set || f.sprachen.join(', ') || (INV_UNTER.find(u => u.k === f.unter) || {}).n || 'Auswahl')}</b>` : `<b>${katInfo.n}</b>`}` : '<span>›</span><b>Alles</b>'}</nav>` : ''}
     <div class="bestand-kopf"><h1>${f.kat ? katInfo.ic + ' ' + esc(f.pokemon || katInfo.n) : 'Bestand'}</h1>${bereichUmschalter()}<button class="knopf klein keindruck" id="invNeu">+ Hinzufügen</button></div>
     ${samFehlt && bereich === 'privat' ? `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Sammlung konnte nicht geladen werden.' : 'Lade …'}</div></div>` : ''}
-    <div class="hero" style="padding:18px 20px">
+    <div class="hero${f.kat || f.alle ? ' flach' : ''}" style="padding:18px 20px">
       <div class="label">Marktwert${gefiltert ? ' · gefiltert' : ''}</div>
       <div class="gross klickbar" data-iz="wert" style="font-size:34px">${eur(sum.markt)} ›</div>
       <div class="reihe-h">

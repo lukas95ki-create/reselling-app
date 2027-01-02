@@ -505,4 +505,4 @@ button.kachel { text-align: left; color: var(--text); font: inherit; }
 .karten-bild { float: right; width: 92px; border-radius: 6px; margin: 0 0 8px 12px; }
 .inv-reihe[hidden], .inv-info[hidden] { display: none; }
 .re-frage { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--linie); margin-top: 8px; }
-@media (max-width: 640px) { .flach.held { padding: 13px 16px; } .flach.held .gross { font-size: 26px !important; margin: 0; } .flach.held .pillen { flex-wrap: nowrap; overflow-x: auto; margin-top: 8px; } .flach.held .pille { flex: 1 0 auto; padding: 7px 10px; } }
+@media (max-width: 640px) { .hero.flach { padding: 12px 16px !important; } .hero.flach .gross { font-size: 26px !important; margin: 0 0 8px; } .hero.flach .reihe-h { flex-wrap: nowrap; overflow-x: auto; gap: 8px; } .hero.flach .pille { flex: 1 0 auto; padding: 7px 10px; } }
