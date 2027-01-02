@@ -124,7 +124,7 @@ function rePdfSeite(p, d) {
   schrift(7.5, false, 120); t([f.name, f.strasse, f.ort].filter(Boolean).join(', '), L, 50);
   schrift(10.5); const empf = d.adr ? pdfText(d.adr).split('\n') : ['Käufer: ' + d.kunde, d.quelle ? 'Kauf über ' + d.quelle : ''];
   empf.slice(0, 6).forEach((z, i) => t(z, L, 56 + i * 5));
-  const meta = [[storno ? 'Stornorechnung' : 'Rechnung', d.nr], ['Rechnungsdatum', datum(d.datum)], ['Leistungsdatum', datum(d.leist)], d.bestellnr ? ['Bestellung', d.bestellnr] : null, d.faellig && !storno ? ['Zahlbar bis', datum(d.faellig)] : null].filter(Boolean);
+  const meta = [[storno ? 'Stornorechnung' : 'Rechnung', d.nr], ['Rechnungsdatum', datum(d.datum)], [d.quelle && Math.abs(d.brutto) <= RE_KLEIN ? 'Kaufdatum' : 'Leistungsdatum', datum(d.leist)], d.bestellnr ? ['Bestellung', d.bestellnr] : null, d.faellig && !storno ? ['Zahlbar bis', datum(d.faellig)] : null].filter(Boolean);
   meta.forEach((m, i) => { schrift(9, false, 90); t(m[0], 125, 56 + i * 5.5); schrift(9.5, i === 0); t(m[1], R, 56 + i * 5.5, { align: 'right' }); });
   let y = 97; schrift(16, true); t(storno ? 'Stornorechnung' : 'Rechnung', L, y); y += 6;
   if (storno) { schrift(10); t('Storno der Rechnung ' + d.ref.slice(2) + ' vom ' + datum(d.vom), L, y); y += 6; }
@@ -232,7 +232,7 @@ function reDetail(nr) {
   const st = reStatus(x, d), v = S.d.V.find(y => y.id === x.ref), fehlt = reFehlt(d), storniert = reDaten().storno[nr], istS = x.ref.startsWith('S:'), z = (k, w) => `<tr><td>${k}</td><td style="white-space:normal">${w}</td></tr>`;
   dialog(`<h2 style="margin-top:0">${istS ? 'Stornorechnung' : 'Rechnung'} ${esc(nr)}</h2><div class="klein"><span class="punkt-st ${st[0]}" style="margin-left:0"></span>${esc(st[1])}</div>
     ${fehlt.length ? `<div class="hinweis klein">Vor dem Herunterladen: ${fehlt.map(esc).join(', ')}.</div>` : ''}
-    <table style="margin-top:10px">${z('Käufer', esc(d.adr || d.kunde).replace(/\n/g, '<br>'))}${z('Rechnungsdatum', dt(new Date(d.datum + 'T12:00')))}${z('Leistungsdatum', dt(new Date(d.leist + 'T12:00')))}
+    <table style="margin-top:10px">${z('Käufer', esc(d.adr || d.kunde).replace(/\n/g, '<br>'))}${z('Rechnungsdatum', dt(new Date(d.datum + 'T12:00')))}${z(d.quelle && Math.abs(d.brutto) <= RE_KLEIN ? 'Kaufdatum' : 'Leistungsdatum', dt(new Date(d.leist + 'T12:00')))}
       ${d.bestellnr ? z('Bestellung', esc(d.quelle + ' ' + d.bestellnr)) : ''}${z('Artikel', esc(d.pos.map(p => p.m + '× ' + p.t).join(', ')) + (d.karten ? '<br><span class="leise klein">' + esc(d.karten) + '</span>' : ''))}
       ${d.b19 ? z('Netto', eur(d.netto)) + z('19 % Umsatzsteuer', eur(d.ust)) : ''}${z('Steuer', d.art === '25a' ? 'Differenzbesteuerung, keine Steuer ausgewiesen' : d.art === 'klein' ? 'ohne Umsatzsteuer (§ 19)' : d.art === 'gemischt' ? 'teils 19 %, teils Differenz' : 'normal 19 %')}
       <tr class="gesamt"><td>Gesamt</td><td>${eur(d.brutto)}</td></tr></table>
