@@ -2,7 +2,7 @@
  * Daten: Google-Tabelle über Apps-Script-Schnittstelle (Token). Kein Server, keine Kosten.
  */
 'use strict';
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 
 // ---------- Zustand ----------
 const S = { cfg: null, d: null, seite: 'start', filter: {}, jahr: new Date().getFullYear() };
@@ -92,7 +92,7 @@ async function laden(zeigeFehler) {
     steuerAnwenden();
     try { localStorage.setItem('rb_daten', JSON.stringify(j.daten)); } catch (e) { /* zu groß */ }
     zeichnen();
-    if (!ST.lokal) jwMerken();
+    if (!ST.lokal) { await jwMerken(); await rechnungenVergeben(); }
   } catch (e) {
     if (String(e.message).includes('Token')) { einrichtungZeigen('Zugang ungültig – bitte neu einrichten.'); }
     else if (zeigeFehler || !S.d) toast('Laden fehlgeschlagen: ' + e.message);
@@ -142,7 +142,8 @@ const r2 = n => Math.round(n * 100) / 100;
 const umsatzVon = v => v.vk + v.versand - v.erstattet;
 // „aktiv“ = zählt für die Buchhaltung: nicht storniert und nicht als privat markiert (Reiter „Privat prüfen“)
 const aktiv = v => v.status !== 'Storniert' && !v.privat;
-const gueltig = x => x.status !== 'Storniert';
+// privatKauf: Einkauf als privat markiert (W:<Beleg-Nr> = p) → zählt nicht fürs Geschäft
+const gueltig = x => x.status !== 'Storniert' && !x.privatKauf;
 const monatName = m => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 
 function trackingUrl(nr, versender) {
@@ -170,13 +171,16 @@ function dialogZu() { $('#dialog').hidden = true; $('#dialogBox').innerHTML = ''
 // ---------- Navigation ----------
 function zeichnen() {
   if (!S.d) return;
+  const y = window.scrollY;
   $('#stand').innerHTML = (S.d.e.letzteAktualisierung ? '<span class="nur-breit">Stand </span>' + new Date(S.d.e.letzteAktualisierung).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') + ' · ' : '') + '<span class="nur-breit">App </span>v' + APP_VERSION;
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === (['topf', 'steuer', 'ausgaben'].includes(S.seite) ? 'finanzamt' : S.seite)));
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === ({ steuer: 'finanzamt', auswertung: 'berichte' }[S.seite] || S.seite)));
+  $('#navMehr').classList.toggle('aktiv', !['start', 'verkaeufe', 'einkauf', 'bestand'].includes(S.seite));
   const erl = erledigtListe(), pakete = zuVersenden().filter(v => !erl[v.id]).length;
-  $('#navPakete').hidden = !pakete; $('#navPakete').textContent = pakete;
-  ({ start: seiteStart, verkaeufe: seiteVerkaeufe, einkauf: seiteEinkauf, bestand: seiteBestand, ausgaben: seiteAusgaben,
+  ['#navPakete', '#navMehrZahl'].forEach(x => { $(x).hidden = !pakete; $(x).textContent = pakete; });
+  ({ start: seiteStart, verkaeufe: seiteVerkaeufe, einkauf: seiteEinkauf, bestand: seiteBestand, rechnungen: seiteRechnungen, ausgaben: seiteAusgaben,
     berichte: seiteBerichte, auswertung: seiteAuswertung, versand: seiteVersand, steuer: seiteSteuer, topf: seiteTopf, finanzamt: seiteFinanzamt })[S.seite]();
-  window.scrollTo(0, 0);
+  // Nur beim Seitenwechsel nach oben springen, nicht wenn im Hintergrund neue Daten kommen
+  window.scrollTo(0, S.gezeigt === S.seite ? y : 0); S.gezeigt = S.seite;
 }
 
 // ---------- Kennzahlen ----------
@@ -223,7 +227,9 @@ const budgetLegende = () => regel() ? '' : `<div class="klein leise" style="marg
 
 const ohneEk = () => S.d.V.filter(v => v.datum >= S.d.buchAb && aktiv(v) && v.status !== 'Unbezahlt' && v.ek === null)
   .sort((a, b) => b.datum - a.datum);
-const imBestand = () => S.d.B.filter(b => b.rest > 0 && !['Storniert', 'Privat', 'Verkauft'].includes(b.status));
+const imBestand = () => S.d.B.filter(b => b.rest > 0 && !['Storniert', 'Privat', 'Verkauft'].includes(b.status) && lagerArtikel(b));
+// Für die Zuordnung zu Verkäufen zählt auch Ware, die direkt an den Kunden ging
+const zuordenbar = () => imBestand().concat(direktOffen());
 
 // ---------- Diagramme (Farben: geprüfte Referenzpalette, Rollen über CSS-Variablen) ----------
 const MONATE_KURZ = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
@@ -367,66 +373,6 @@ function grenzeDialog() {
 window.grenzeDialog = grenzeDialog;
 
 // ---------- Seite: Start ----------
-function seiteStart() {
-  const j = S.jahr = new Date().getFullYear();
-  const k = jahresZahlen(j);
-  const offen = ohneEk();
-  const lager = imBestand();
-  const monat = iso().slice(0, 7);
-  const km = S.d.V.filter(v => v.monat === monat && aktiv(v));
-  const erlV = erledigtListe(), versenden = zuVersenden().filter(v => !erlV[v.id]);
-  const gebuehren = k.V.reduce((s, v) => s + (v.gebuehren || 0), 0);
-  const zuletzt = S.d.V.slice().sort((a, b) => b.datum - a.datum).slice(0, 5);
-  const dia = monatsDiagramm(j);
-  const alt = ladenhueter();
-  inhalt().innerHTML = `
-    <div class="hero">
-      <div class="klickbar" onclick="auswertung({jahr:${j},monate:[]})" title="Auswertung öffnen">
-        <div class="label">Umsatz ${j} · gewerblich, alle Konten ›</div>
-        <div class="gross">${eur(k.umsatz)}</div>
-      </div>
-      <div class="reihe-h">
-        <div class="pille klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="k">Gewinn ${k.offen ? `(${k.V.length - k.offen} von ${k.V.length} mit EK)` : ''}</div><div class="w">${eur(k.gewinn)}</div></div>
-        <div class="pille klickbar" onclick="auswertung({jahr:${j},monate:['${monat}']})"><div class="k">${new Date().toLocaleDateString('de-DE', { month: 'long' })} ›</div><div class="w">${eur(r2(km.reduce((s, v) => s + umsatzVon(v), 0)))}</div></div>
-        <div class="pille klickbar" onclick="geheZu('verkaeufe')"><div class="k">Verkäufe ${j} ›</div><div class="w">${k.V.length}</div></div>
-      </div>
-    </div>
-    <div class="kacheln">
-      <div class="kachel klickbar ${offen.length ? 'warnung' : ''}" onclick="filterSetzen('ekfehlt')"><div class="ic">🧾</div><div class="wert">${offen.length}</div><div class="text">Einkaufspreis fehlt ›</div></div>
-      <div class="kachel klickbar ${versenden.length ? 'warnung' : ''}" onclick="geheZu('versand')"><div class="ic">📮</div><div class="wert">${versenden.length}</div><div class="text">Noch versenden ›</div></div>
-      ${gewKachel()}
-      <div class="kachel klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="ic">💸</div><div class="wert">${eur(r2(gebuehren))}</div><div class="text">Gebühren ${j} ›</div></div>
-      ${samKachel()}
-    </div>
-    <div class="raster zwei">
-      <div class="karte"><div class="karte-kopf"><h3>Umsatz pro Monat</h3><span class="leise klein">${j}</span></div>${dia.html}${budgetLegende()}</div>
-      <div style="display:flex;flex-direction:column;gap:14px">
-        ${regel() ? steuerKarte() : budgetKarte() + `<div class="karte"><div class="karte-kopf"><h3>Kleinunternehmer-Grenze</h3></div>${grenzeRing(k)}</div>
-        <p class="klein" style="margin:0"><a href="#" onclick="geheZu('topf');return false">Umsatzsteuerpflichtig ab 2027? Steuer-Topf einstellen →</a></p>`}
-        <div class="karte"><div class="karte-kopf"><h3>Umsatz nach Konto</h3><span class="leise klein">${j}</span></div>${kontoBalken(k.V)}</div>
-      </div>
-    </div>
-    ${mailKarten()}
-    <div class="schnell keindruck">
-      <button onclick="geheZu('einkauf')"><b>🛒 Einkauf erfassen</b><span>mit Beleg-Foto</span></button>
-      <button onclick="ausgabeDialog()"><b>🧾 Ausgabe erfassen</b><span>Versandmaterial, Abo …</span></button>
-    </div>
-    ${alt.length ? `<h2>⏳ Ladenhüter <span class="chip gelb">${alt.length}</span></h2>
-      <p class="leise klein" style="margin-top:-6px">Länger als ${LADENHUETER_TAGE} Tage im Bestand – Kapital frei machen?</p>
-      <div class="bk-raster">${alt.slice(0, 4).map(zeileBestand).join('')}</div>
-      ${alt.length > 4 ? `<p class="klein"><a href="#" onclick="invFilterSetzen({sort:'alter'});S.filter.bereich='gewerblich';geheZu('bestand');return false">Alle ${alt.length} Ladenhüter →</a></p>` : ''}` : ''}
-    ${offen.length ? `<h2>Einkaufspreis fehlt</h2>${verkaufListe(offen.slice(0, 5))}
-      ${offen.length > 5 ? `<p class="leise klein"><a href="#" onclick="filterSetzen('ekfehlt');return false">Alle ${offen.length} anzeigen →</a></p>` : ''}` : ''}
-    <h2>Zuletzt verkauft</h2>
-    ${zuletzt.length ? verkaufListe(zuletzt) : '<div class="leer">Noch keine Verkäufe.</div>'}
-    <p class="klein"><a href="#" onclick="geheZu('verkaeufe');return false">Alle Verkäufe →</a></p>
-    ${S.d.e.fehler && S.d.e.fehler !== '–' ? `<div class="hinweis klein">Letzter Abruf meldet: ${esc(S.d.e.fehler)}</div>` : ''}`;
-  dia.verbinden();
-  document.querySelectorAll('[data-konto]').forEach(z => z.onclick = () => auswertung({ jahr: j, monate: [], konto: z.dataset.konto }));
-  mailVerbinden();
-  aktionenVerbinden();
-}
-
 function filterSetzen(nur) { S.filter.v = { suche: '', monat: '', plattform: '', konto: '', nur }; geheZu('verkaeufe'); }
 window.filterSetzen = filterSetzen;
 
@@ -454,7 +400,7 @@ function zeileVerkauf(v) {
 // Vorschläge: die 3 wahrscheinlichsten Artikel aus Einkauf (E-…) und Masterliste (GK-/GS-…) für einen Verkauf
 function verkaufVorschlaege(v) {
   const L = [];
-  imBestand().forEach(b => L.push({ typ: 'buch', id: b.id, name: b.produkt, kurz: b.produkt.replace(/^Pokémon\s+/i, '').slice(0, 40) + ' · ' + b.id, s: aehnlich(v.artikel, b.produkt + ' ' + (b.suchbegriff || '')) }));
+  zuordenbar().forEach(b => L.push({ typ: 'buch', id: b.id, name: b.produkt, kurz: b.produkt.replace(/^Pokémon\s+/i, '').slice(0, 40) + ' · ' + b.id, s: aehnlich(v.artikel, b.produkt + ' ' + (b.suchbegriff || '')) }));
   if (SAM.d) {
     SAM.d.ex.filter(p => p.id && (Number(p.anzahl) || 0) > 0).forEach(p => {
       const nr = String(p.nummer || '').split('/')[0].replace(/^0+/, '');
@@ -513,6 +459,7 @@ function seiteVerkaeufe() {
     '': ['Alle', () => true],
     versenden: ['📮 Noch versenden', v => versandOffen(v)],
     ekfehlt: ['🧾 EK fehlt', v => v.ek === null && aktiv(v) && v.status !== 'Unbezahlt' && v.datum >= S.d.buchAb],
+    portofehlt: ['✉️ Porto fehlt', portoFehlt],
     ebay: ['eBay', v => v.plattform === 'eBay'],
     cardmarket: ['Cardmarket', v => v.plattform === 'Cardmarket'],
     privat: ['🏠 Privat', v => v.privat],
@@ -554,15 +501,15 @@ function seiteVerkaeufe() {
       return key && !n ? '' : `<button data-nur="${key}" class="${(f.nur || '') === key ? 'aktiv' : ''}">${name}<span class="zahl">${n}</span></button>`; }).join('')}
       ${f.monat && !istMonat ? `<button class="aktiv" data-monweg="1">${monatName(f.monat)} ✕</button>` : ''}</div>
     <div class="kacheln mini">
-      <div class="kachel"><div class="wert">${MZ.n}</div><div class="text">Verkäufe ${vkTrend(MZ.n, VZ.n, vgl, true)}</div></div>
-      <div class="kachel"><div class="wert">${eur(MZ.umsatz)}</div><div class="text">Umsatz ${vkTrend(MZ.umsatz, VZ.umsatz, vgl)}</div></div>
-      <div class="kachel"><div class="wert ${MZ.gewinn >= 0 ? 'plus' : 'minus'}">${eur(MZ.gewinn)}</div><div class="text">Gewinn ${vkTrend(MZ.gewinn, VZ.gewinn, vgl)}</div></div>
-      <div class="kachel"><div class="wert">${MZ.schnitt !== null ? eur(MZ.schnitt) : '–'}</div><div class="text">Ø Gewinn pro Verkauf</div></div>
-      <div class="kachel"><div class="wert">${MZ.marge !== null ? MZ.marge + ' %' : '–'}</div><div class="text">Marge (Gewinn ÷ Umsatz)</div></div>
-      <div class="kachel"><div class="wert">${eur(MZ.gebuehren)}</div><div class="text">Gebühren</div></div>
-      <div class="kachel"><div class="wert">${eur(MZ.porto)}</div><div class="text">Porto</div></div>
-      ${ustJahr(f.jahr) ? `<div class="kachel klickbar" onclick="geheZu('topf')"><div class="wert">${eur(MZ.ust)}</div><div class="text">🏦 Umsatzsteuer ›</div></div>` : ''}
-      <div class="kachel ${MZ.offen ? 'warnung klickbar' : ''}" ${MZ.offen ? 'data-nur="ekfehlt"' : ''}><div class="wert">${MZ.offen}</div><div class="text">offen (EK/Porto fehlt)${MZ.offen ? ' ›' : ''}</div></div>
+      <div class="kachel klickbar" data-kz="n"><div class="wert">${MZ.n}</div><div class="text">Verkäufe ${vkTrend(MZ.n, VZ.n, vgl, true)}</div></div>
+      <div class="kachel klickbar" data-kz="umsatz"><div class="wert">${eur(MZ.umsatz)}</div><div class="text">Umsatz ${vkTrend(MZ.umsatz, VZ.umsatz, vgl)}</div></div>
+      <div class="kachel klickbar" data-kz="gewinn"><div class="wert ${MZ.gewinn >= 0 ? 'plus' : 'minus'}">${eur(MZ.gewinn)}</div><div class="text">Gewinn ${vkTrend(MZ.gewinn, VZ.gewinn, vgl)}</div></div>
+      <div class="kachel klickbar" data-kz="schnitt"><div class="wert">${MZ.schnitt !== null ? eur(MZ.schnitt) : '–'}</div><div class="text">Ø Gewinn pro Verkauf ›</div></div>
+      <div class="kachel klickbar" data-kz="marge"><div class="wert">${MZ.marge !== null ? MZ.marge + ' %' : '–'}</div><div class="text">Marge (Gewinn ÷ Umsatz) ›</div></div>
+      <div class="kachel klickbar" data-kz="gebuehren"><div class="wert">${eur(MZ.gebuehren)}</div><div class="text">Gebühren ›</div></div>
+      <div class="kachel klickbar" data-kz="porto"><div class="wert">${eur(MZ.porto)}</div><div class="text">Porto ›</div></div>
+      ${ustJahr(f.jahr) ? `<div class="kachel klickbar" data-kz="ust"><div class="wert">${eur(MZ.ust)}</div><div class="text">🏦 Umsatzsteuer ›</div></div>` : ''}
+      <div class="kachel ${MZ.offen ? 'warnung klickbar' : ''}" ${MZ.offen ? 'data-kz="offen"' : ''}><div class="wert">${MZ.offen}</div><div class="text">offen (EK/Porto fehlt)${MZ.offen ? ' ›' : ''}</div></div>
     </div>
     ${tabelle}
     <div id="vListe"></div>`;
@@ -605,6 +552,7 @@ function seiteVerkaeufe() {
     aktionenVerbinden();
   };
   malen();
+  kzVerbinden(istMonat ? S.d.V.filter(v => v.monat === f.monat && vonKonto(v)) : basis, istMonat ? monatName(f.monat) : String(f.jahr));
   let warte;
   $('#fSuche').oninput = e => { clearTimeout(warte); warte = setTimeout(() => { f.suche = e.target.value; f.offen = {}; malen(); }, 250); };
   $('#fKonto').onchange = e => { f.konto = e.target.value; seiteVerkaeufe(); };
@@ -657,7 +605,7 @@ function zuordnenDialog(id) {
   const m = v.artikel.match(/^(\d+)x /);
   const mengeVor = m ? Number(m[1]) : 1;
   const zug = S.d.Z.filter(z => z.verkaufId === id && z.menge > 0);
-  const kandidaten = imBestand().map(b => ({ b, s: aehnlich(v.artikel, b.produkt + ' ' + (b.suchbegriff || '')) }))
+  const kandidaten = zuordenbar().map(b => ({ b, s: aehnlich(v.artikel, b.produkt + ' ' + (b.suchbegriff || '')) }))
     .sort((x, y) => y.s - x.s || x.b.datum - y.b.datum);
   let gewaehlt = null;
   dialog(`
@@ -725,83 +673,13 @@ const ZAHLUNG = ['PayPal', 'Karte', 'Überweisung', 'Bar', 'Klarna', 'eBay-Gutha
 
 function positionHtml(i) {
   return `<div class="position" data-pos="${i}">
-    <label>Produkt</label><input class="pProdukt" placeholder="z. B. Pokémon 151 Booster Display (DE)">
-    <div class="reihe3">
-      <div><label>Kategorie</label><select class="pKat">${KATEGORIEN.map(k => `<option>${k}</option>`).join('')}</select></div>
-      <div><label>Menge</label><input class="pMenge" type="number" min="1" value="1" inputmode="numeric"></div>
-      <div><label>Preis/Stück €</label><input class="pPreis" inputmode="decimal" placeholder="0,00"></div>
-    </div>
-    <label>Suchbegriff für automatische Zuordnung <span class="leise">(optional, z. B. „151C Booster Box“)</span></label>
-    <input class="pSuch">
+    <label>Produkt</label><input class="pProdukt" placeholder="z. B. Glurak ex OBF 125 oder 151 Display">
+    <div class="reihe"><div><label>Menge</label><input class="pMenge" type="number" min="1" value="1" inputmode="numeric"></div>
+      <div><label>Preis/Stück €</label><input class="pPreis" inputmode="decimal" placeholder="0,00"></div></div>
+    <details class="mehr"><summary>Kategorie, automatische Zuordnung</summary>
+      <label>Kategorie</label><select class="pKat">${KATEGORIEN.map(k => `<option>${k}</option>`).join('')}</select>
+      <label>Suchbegriff, damit Verkäufe automatisch zugeordnet werden</label><input class="pSuch" placeholder="z. B. 151C Booster Box"></details>
   </div>`;
-}
-
-function seiteEinkauf() {
-  const E = S.d.E.slice().sort((a, b) => b.datum - a.datum);
-  inhalt().innerHTML = `
-    <div class="titelzeile"><h1 id="eTitel">Einkauf erfassen</h1>
-      <button class="knopf zwei klein keindruck" onclick="geheZu('ausgaben')">🧾 Ausgaben ›</button></div>
-    <div class="karte" id="eForm">
-      <div class="reihe">
-        <div><label>Datum</label><input id="eDatum" type="date" value="${iso()}"></div>
-        <div><label>Zahlungsart</label><select id="eZahl">${ZAHLUNG.map(z => `<option>${z}</option>`).join('')}</select></div>
-      </div>
-      <div class="reihe">
-        <div><label>Händler / Verkäufer</label><input id="eHaendler" placeholder="z. B. Smyths, eBay-Verkäufer …"></div>
-        <div><label>Shop / Plattform</label><input id="eShop" placeholder="Laden, Amazon, eBay, Cardmarket …"></div>
-      </div>
-      <div class="reihe">
-        <div><label>Bestellnr. (optional)</label><input id="eBest"></div>
-        <div><label>Versand €</label><input id="eVersand" inputmode="decimal" placeholder="0,00"></div>
-      </div>
-      ${regel() ? `<label>Woher ist die Ware? (für die Steuer)</label><select id="eHerkunft">${HERKUNFT_WAHL('')}</select>` : ''}
-      <div id="ePos">${positionHtml(0)}</div>
-      <button class="knopf zwei klein" id="ePlus" style="margin-top:8px">+ weitere Position</button>
-      <label>Beleg (Foto oder PDF)</label>
-      <input id="eBeleg" type="file" accept="image/*,application/pdf">
-      <label>Notiz</label><input id="eNotiz">
-      <div class="summe"><span>Gesamt</span><span id="eSumme">0,00 €</span></div>
-      <div class="knopfleiste"><button class="knopf" id="eSpeichern">Einkauf speichern</button></div>
-    </div>
-    ${mailKarten()}
-    <h2>Letzte Einkäufe</h2>
-    <div class="liste">${E.slice(0, 30).map(e => `<div class="eintrag">
-      <div class="avatar av-ek">EK</div>
-      <div class="haupt" title="${esc(e.positionen)}">${esc(e.positionen)}</div><div class="rechts">${eur(e.gesamt)}</div>
-      <div class="unter"><span>${esc(e.nr)}</span><span>${dt(e.datum)}</span><span>${esc(e.haendler)}</span><span>${esc(e.zahlungsart)}</span>
-      ${e.beleg ? `<a href="${esc(e.beleg)}" target="_blank" rel="noopener">Beleg</a>` : '<span class="chip gelb">kein Beleg</span>'}
-      ${regel() && gueltig(e) && e.quelle !== 'Übernahme' ? `<a href="#" onclick="herkunftDialog('${esc(e.nr)}');return false">${herkunftChip(ST.d['E:' + e.nr])}</a>` : ''}
-      ${e.status === 'Storniert' ? '<span class="chip rot">Storniert</span>' : ''}</div></div>`).join('') || '<div class="leer">Noch keine Einkäufe.</div>'}</div>`;
-  mailVerbinden();
-  let n = 1;
-  const summe = () => {
-    let s = zahlEin($('#eVersand').value);
-    document.querySelectorAll('#ePos .position').forEach(p => { s += zahlEin($('.pPreis', p).value) * (Number($('.pMenge', p).value) || 1); });
-    $('#eSumme').textContent = eur(r2(s));
-  };
-  $('#ePlus').onclick = () => { $('#ePos').insertAdjacentHTML('beforeend', positionHtml(n++)); };
-  $('#inhalt').oninput = e => { if (e.target.closest('#ePos') || e.target.id === 'eVersand') summe(); };
-  $('#eSpeichern').onclick = async () => {
-    const pos = [...document.querySelectorAll('#ePos .position')].map(p => ({
-      produkt: $('.pProdukt', p).value.trim(), kategorie: $('.pKat', p).value, menge: Number($('.pMenge', p).value) || 1,
-      preisStueck: zahlEin($('.pPreis', p).value), suchbegriff: $('.pSuch', p).value.trim()
-    })).filter(p => p.produkt);
-    if (!pos.length) return toast('Bitte mindestens ein Produkt eintragen.');
-    if (pos.some(p => !p.preisStueck)) return toast('Bitte bei jeder Position einen Preis eintragen.');
-    const herkunft = $('#eHerkunft') ? $('#eHerkunft').value : '';
-    if ($('#eHerkunft') && !herkunft && !confirm('Steuerart fehlt noch. Trotzdem speichern? Du kannst sie später nachtragen.')) return;
-    const btn = $('#eSpeichern'); btn.disabled = true; btn.textContent = 'Speichere …';
-    try {
-      const beleg = await belegLesen($('#eBeleg').files[0]);
-      const erg = await speichern('einkaufNeu', {
-        datum: $('#eDatum').value, haendler: $('#eHaendler').value.trim(), shop: $('#eShop').value.trim(),
-        bestellnr: $('#eBest').value.trim(), zahlungsart: $('#eZahl').value, versand: zahlEin($('#eVersand').value),
-        notiz: $('#eNotiz').value.trim(), positionen: pos, beleg
-      }, 'Einkauf gespeichert');
-      const nr = erg && erg.ergebnis && erg.ergebnis.belegNr;
-      if (herkunft && nr && await steuerSpeichern({ ['E:' + nr]: herkunft })) zeichnen();
-    } catch (e) { btn.disabled = false; btn.textContent = 'Einkauf speichern'; }
-  };
 }
 
 function zahlEin(s) {
@@ -1025,9 +903,9 @@ function seiteBerichte() {
       <div class="label">Ergebnis ${j} fürs Finanzamt (EÜR)</div>
       <div class="gross" style="font-size:32px">${eur(e.ergebnis)}</div>
       <div class="reihe-h">
-        <div class="pille"><div class="k">Einnahmen</div><div class="w">${eur(e.einnahmen)}</div></div>
-        <div class="pille"><div class="k">Ausgaben</div><div class="w">${eur(e.ausgaben)}</div></div>
-        <div class="pille"><div class="k">Gewinn pro Verkauf</div><div class="w">${eur(k.gewinn)}</div></div>
+        <div class="pille klickbar" onclick="euerPosten('einnahmen',${j})"><div class="k">Einnahmen ›</div><div class="w">${eur(e.einnahmen)}</div></div>
+        <div class="pille klickbar" onclick="$('#euer').scrollIntoView({block:'start'})"><div class="k">Ausgaben ›</div><div class="w">${eur(e.ausgaben)}</div></div>
+        <div class="pille klickbar" onclick="euerPosten('gewinn',${j})"><div class="k">Gewinn aus Verkäufen ›</div><div class="w">${eur(k.gewinn)}</div></div>
       </div>
     </div>
     <div class="raster zwei">
@@ -1059,22 +937,22 @@ function seiteBerichte() {
     <h2>Was lohnt sich? Nach Produktart ${j}</h2>
     <div class="karte tabelle-scroll"><table>
       <tr><th>Produktart</th><th>Verk.</th><th>Umsatz</th><th>Ø Preis</th><th>Gewinn</th><th>Marge</th></tr>
-      ${produktarten(k.V).map(p => `<tr><td>${esc(p.art)}</td><td>${p.n}</td><td>${eur(p.u)}</td><td>${eur(r2(p.u / p.n))}</td>
+      ${produktarten(k.V).map(p => `<tr class="klickbar" data-art="${esc(p.art)}"><td>${esc(p.art)} ›</td><td>${p.n}</td><td>${eur(p.u)}</td><td>${eur(r2(p.u / p.n))}</td>
         <td>${p.ok ? eur(p.g) + (p.ok < p.n ? ` <span class="chip gelb">${p.n - p.ok} offen</span>` : '') : '–'}</td>
         <td>${p.ok && p.uOk ? Math.round(p.g / p.uOk * 100) + ' %' : '–'}</td></tr>`).join('')}
     </table></div>
     <p class="leise klein">Marge nur aus Verkäufen mit Einkaufspreis. Je mehr Einkäufe zugeordnet sind, desto genauer.</p>
 
 
-    <h2>Fürs Finanzamt: Einnahmen-Überschuss-Rechnung ${j}</h2>
+    <h2 id="euer" style="scroll-margin-top:66px">Fürs Finanzamt: Einnahmen-Überschuss-Rechnung ${j}</h2>
     <div class="karte tabelle-scroll"><table>
-      <tr><td>Betriebseinnahmen (Verkäufe inkl. Versand, abzgl. Erstattungen)</td><td>${eur(e.einnahmen)}</td></tr>
-      <tr><td>Wareneinkauf</td><td>− ${eur(e.ware)}</td></tr>
-      <tr><td>Verkaufsgebühren (eBay, Cardmarket)</td><td>− ${eur(e.gebuehren)}</td></tr>
-      <tr><td>Porto / Versandetiketten</td><td>− ${eur(e.porto)}</td></tr>
-      ${Object.entries(e.sonst).map(([kat, b]) => `<tr><td>${esc(kat)}</td><td>− ${eur(r2(b))}</td></tr>`).join('')}
+      <tr class="klickbar" onclick="euerPosten('einnahmen',${j})"><td>Betriebseinnahmen (Verkäufe inkl. Versand, abzgl. Erstattungen) ›</td><td>${eur(e.einnahmen)}</td></tr>
+      <tr class="klickbar" onclick="euerPosten('ware',${j})"><td>Wareneinkauf ›</td><td>− ${eur(e.ware)}</td></tr>
+      <tr class="klickbar" onclick="euerPosten('gebuehren',${j})"><td>Verkaufsgebühren (eBay, Cardmarket) ›</td><td>− ${eur(e.gebuehren)}</td></tr>
+      <tr class="klickbar" onclick="euerPosten('porto',${j})"><td>Porto / Versandetiketten ›</td><td>− ${eur(e.porto)}</td></tr>
+      ${Object.entries(e.sonst).map(([kat, b]) => `<tr class="klickbar" data-kat="${esc(kat)}"><td>${esc(kat)} ›</td><td>− ${eur(r2(b))}</td></tr>`).join('')}
       ${e.home ? `<tr><td>Arbeiten von zu Hause (Tagespauschale)</td><td>− ${eur(e.home)}</td></tr>` : ''}
-      ${e.ust ? `<tr><td>Umsatzsteuer ans Finanzamt (Steuer − Vorsteuer)</td><td>− ${eur(e.ust.zahllast)}</td></tr>` : ''}
+      ${e.ust ? `<tr class="klickbar" onclick="geheZu('topf')"><td>Umsatzsteuer ans Finanzamt (Steuer − Vorsteuer) ›</td><td>− ${eur(e.ust.zahllast)}</td></tr>` : ''}
       <tr class="gesamt"><td>Ergebnis (Gewinn / Verlust)</td><td class="${e.ergebnis >= 0 ? 'plus' : 'minus'}">${eur(e.ergebnis)}</td></tr>
     </table></div>
     <div class="hinweis klein">${e.ust ? 'Mit Umsatzsteuer: Beträge sind brutto, die Zahllast ans Finanzamt ist abgezogen (hier im Monat des Verkaufs, im Formular zählt der Tag der Zahlung).' : 'Kleinunternehmer (§19 UStG): keine Umsatzsteuer.'} Wareneinkauf zählt im Jahr der Zahlung.
@@ -1093,6 +971,8 @@ function seiteBerichte() {
       <button class="knopf zwei" onclick="window.print()">Drucken / PDF</button>
     </div>`;
   document.querySelectorAll('[data-jahr]').forEach(b => b.onclick = () => { S.jahr = Number(b.dataset.jahr); seiteBerichte(); });
+  document.querySelectorAll('main tr[data-kat]').forEach(r => r.onclick = () => euerPosten(r.dataset.kat, j));
+  document.querySelectorAll('main tr[data-art]').forEach(r => r.onclick = () => kennzahl('umsatz', k.V.filter(v => produktart(v.artikel) === r.dataset.art), r.dataset.art + ' ' + j));
   document.querySelectorAll('[data-mk]').forEach(r => r.onclick = () => auswertung({ jahr: j, monate: [r.dataset.mk] }));
   document.querySelectorAll('[data-konto]').forEach(z => z.onclick = () => auswertung({ jahr: j, monate: [], konto: z.dataset.konto }));
   dia.verbinden();
@@ -1100,8 +980,8 @@ function seiteBerichte() {
   const z = n => (n === null || n === undefined) ? '' : String(n).replace('.', ',');
   $('#xV').onclick = () => csv('Verkaeufe_' + j, ['Datum', 'Plattform', 'Konto', 'Bestellnr', 'Artikel', 'Käufer', 'Verkaufspreis', 'Versand', 'Gebühren', 'Porto', 'Erstattet', 'Einkaufspreis', 'Gewinn', 'Status', 'Sendungsnummer', 'Privat (nicht im Umsatz)', 'Steuerart', 'Umsatzsteuer'],
     S.d.V.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(v => [dt(v.datum), v.plattform, v.konto, v.bestellnr, v.artikel, v.kaeufer, z(v.vk), z(v.versand), z(v.gebuehren), z(v.porto), z(v.erstattet), z(v.ek), z(v.gewinn), v.status, v.sendung, v.privat ? 'ja' : '', v.st ? steuerArtText(v.st) + (v.st.klar ? '' : ' (ungeklärt)') : '', v.st ? z(v.st.ust) : '']));
-  $('#xE').onclick = () => csv('Einkaeufe_' + j, ['Beleg-Nr', 'Datum', 'Händler', 'Shop', 'Bestellnr', 'Zahlungsart', 'Positionen', 'Warenwert', 'Versand', 'Gesamt', 'Beleg', 'Status', 'Steuerart', 'Vorsteuer'],
-    S.d.E.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(e => [e.nr, dt(e.datum), e.haendler, e.shop, e.bestellnr, e.zahlungsart, e.positionen, z(e.warenwert), z(e.versand), z(e.gesamt), e.beleg, e.status, (HERKUNFT[ST.d['E:' + e.nr]] || {}).lang || '', z(vstEinkauf(e))]));
+  $('#xE').onclick = () => csv('Einkaeufe_' + j, ['Beleg-Nr', 'Datum', 'Händler', 'Shop', 'Bestellnr', 'Zahlungsart', 'Positionen', 'Warenwert', 'Versand', 'Gesamt', 'Beleg', 'Status', 'Steuerart', 'Vorsteuer', 'Wohin'],
+    S.d.E.filter(x => jahrFilter(x) && !x.privatKauf).sort((a, b) => a.datum - b.datum).map(e => [e.nr, dt(e.datum), e.haendler, e.shop, e.bestellnr, e.zahlungsart, e.positionen, z(e.warenwert), z(e.versand), z(e.gesamt), e.beleg, e.status, (HERKUNFT[ST.d['E:' + e.nr]] || {}).lang || '', z(vstEinkauf(e)), WOHIN[wohinVon(e)].kurz]));
   $('#xA').onclick = () => csv('Ausgaben_' + j, ['Beleg-Nr', 'Datum', 'Kategorie', 'Beschreibung', 'Händler', 'Betrag', 'Zahlungsart', 'Beleg', 'Status', 'Vorsteuer'],
     S.d.A.filter(jahrFilter).sort((a, b) => a.datum - b.datum).map(a => [a.nr, dt(a.datum), a.kategorie, a.beschreibung, a.haendler, z(a.betrag), a.zahlungsart, a.beleg, a.status, z(vstAusgabe(a))]));
   $('#xU').onclick = () => csv('EUER_' + j, ['Posten', 'Betrag'], [['Betriebseinnahmen', z(e.einnahmen)], ['Wareneinkauf', z(-e.ware)], ['Verkaufsgebühren', z(-e.gebuehren)],
@@ -1113,8 +993,10 @@ function seiteBerichte() {
     window.__sammeln = (name, kopf, zeilen) => fang.push(neu(name + '.csv', kopf, zeilen));
     ['#xV', '#xE', '#xA', '#xU'].forEach(s => $(s).onclick());
     window.__sammeln = null;
+    fang.push(neu('Rechnungen_' + j + '.csv', ['Nummer', 'Rechnungsdatum', 'Leistungsdatum', 'Kunde', 'Bestellung', 'Betrag', 'Umsatzsteuer', 'Status'],
+      reDaten().L.map(x => ({ x, d: reDok(x) })).filter(o => o.d && String(o.d.leist).startsWith(String(j))).map(o => [o.x.nr, o.d.datum, o.d.leist, o.d.kunde, o.d.bestellnr, z(o.d.brutto), z(o.d.ust), reStatus(o.x, o.d)[1]])));
     fang.push(neu('Bestand_Stand_' + iso() + '.csv', ['Artikel-ID', 'Beleg-Nr', 'Kaufdatum', 'Produkt', 'Menge', 'Rest', 'EK/Stück', 'Restwert EK', 'Marktwert/Stück', 'Status'],
-      S.d.B.filter(b => b.rest > 0 && !['Storniert', 'Privat'].includes(b.status)).map(b => [b.id, b.nr, dt(b.datum), b.produkt, b.menge, b.rest, z(b.ekStueck), z(r2(b.rest * b.ekStueck)), z(marktwertVon(b)), b.status])));
+      S.d.B.filter(b => b.rest > 0 && !['Storniert', 'Privat'].includes(b.status) && lagerArtikel(b)).map(b => [b.id, b.nr, dt(b.datum), b.produkt, b.menge, b.rest, z(b.ekStueck), z(r2(b.rest * b.ekStueck)), z(marktwertVon(b)), b.status])));
     try {
       const r = await api('jahresabschluss', { jahr: j, dateien: fang });
       const g = r.ergebnis;
@@ -1205,15 +1087,15 @@ function seiteAuswertung() {
       <div class="label">${esc(titel)}</div>
       <div class="gross" style="font-size:34px">${eur(umsatz)}</div>
       <div class="reihe-h">
-        <div class="pille"><div class="k">Gewinn (${mitEk} von ${V.length} mit EK)</div><div class="w">${eur(gewinn)}</div></div>
-        <div class="pille"><div class="k">Marge</div><div class="w">${umsatzMitEk ? Math.round(gewinn / umsatzMitEk * 100) + ' %' : '–'}</div></div>
-        <div class="pille"><div class="k">Verkäufe</div><div class="w">${V.length}</div></div>
+        <div class="pille klickbar" data-kz="gewinn"><div class="k">Gewinn › (${mitEk} von ${V.length} mit EK)</div><div class="w">${eur(gewinn)}</div></div>
+        <div class="pille klickbar" data-kz="marge"><div class="k">Marge ›</div><div class="w">${umsatzMitEk ? Math.round(gewinn / umsatzMitEk * 100) + ' %' : '–'}</div></div>
+        <div class="pille klickbar" data-kz="n"><div class="k">Verkäufe ›</div><div class="w">${V.length}</div></div>
       </div>
     </div>
     <div class="kacheln">
-      <div class="kachel"><div class="ic">💸</div><div class="wert">${eur(geb)}</div><div class="text">Gebühren (${umsatz ? Math.round(geb / umsatz * 100) : 0} %)</div></div>
+      <div class="kachel klickbar" data-kz="gebuehren"><div class="ic">💸</div><div class="wert">${eur(geb)}</div><div class="text">Gebühren (${umsatz ? Math.round(geb / umsatz * 100) : 0} %) ›</div></div>
       <div class="kachel klickbar" onclick="versandUebersicht()" title="Welche Versandprodukte?"><div class="ic">✉</div><div class="wert">${eur(porto)}</div><div class="text">Porto / Etiketten ›</div></div>
-      <div class="kachel"><div class="ic">🧮</div><div class="wert">${V.length ? eur(r2(umsatz / V.length)) : '–'}</div><div class="text">Ø pro Verkauf</div></div>
+      <div class="kachel klickbar" data-kz="umsatz"><div class="ic">🧮</div><div class="wert">${V.length ? eur(r2(umsatz / V.length)) : '–'}</div><div class="text">Ø pro Verkauf ›</div></div>
       <div class="kachel klickbar ${offen ? 'warnung' : ''}" onclick="filterSetzen('ekfehlt')"><div class="ic">🧾</div><div class="wert">${offen}</div><div class="text">ohne Einkaufspreis ›</div></div>
     </div>
     <div class="raster zwei">
@@ -1221,7 +1103,7 @@ function seiteAuswertung() {
       <div class="karte"><div class="karte-kopf"><h3>Nach Konto</h3><span class="leise klein">antippen = filtern</span></div>${kontoBalken(VJ, a.konto)}</div>
     </div>
     ${topL.length ? `<h2>Top-Artikel</h2><div class="karte tabelle-scroll"><table><tr><th>Artikel</th><th>Stk</th><th>Umsatz</th><th>Gewinn</th></tr>
-      ${topL.map(([k, t]) => `<tr><td style="white-space:normal">${esc(k)}</td><td>${t.n}</td><td>${eur(r2(t.u))}</td><td>${t.ok ? eur(r2(t.g)) : '–'}</td></tr>`).join('')}</table></div>` : ''}
+      ${topL.map(([k, t], i) => `<tr class="klickbar" data-top="${i}"><td style="white-space:normal">${esc(k)} ›</td><td>${t.n}</td><td>${eur(r2(t.u))}</td><td>${t.ok ? eur(r2(t.g)) : '–'}</td></tr>`).join('')}</table></div>` : ''}
     <h2>Verkäufe (${V.length})</h2>
     ${V.length ? verkaufListe(V.slice(0, 150)) : '<div class="leer">Keine Verkäufe in dieser Auswahl.</div>'}`;
   document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { a.jahr = Number(b.dataset.j); a.monate = []; seiteAuswertung(); });
@@ -1231,6 +1113,8 @@ function seiteAuswertung() {
     seiteAuswertung();
   });
   document.querySelectorAll('[data-konto]').forEach(z => z.onclick = () => { a.konto = a.konto === z.dataset.konto ? '' : z.dataset.konto; seiteAuswertung(); });
+  kzVerbinden(V, titel);
+  document.querySelectorAll('[data-top]').forEach(r => r.onclick = () => { const k = topL[Number(r.dataset.top)][0]; kennzahl('umsatz', V.filter(v => String(v.artikel).replace(/^\d+x /, '').slice(0, 70) === k), titel); });
   const kw = $('#kontoWeg'); if (kw) kw.onclick = e => { e.preventDefault(); a.konto = ''; seiteAuswertung(); };
   dia.verbinden();
   aktionenVerbinden();
@@ -1244,6 +1128,8 @@ function bestellLink(v) {
 function verkaufDialog(id) {
   const v = S.d.V.find(x => x.id === id);
   if (!v) return;
+  if (v.rechnung) return reDetail(v.bestellnr);
+  const re = reZuVerkauf(id);
   const z = S.d.Z.filter(x => x.verkaufId === id && x.menge > 0);
   const zeile = (k, w, extra) => `<tr><td>${k}</td><td>${w}${extra || ''}</td></tr>`;
   dialog(`<div style="display:flex;gap:12px;align-items:center"><div class="avatar ${v.plattform === 'Cardmarket' ? 'av-cm' : 'av-eb'}" style="grid-row:auto">${v.plattform === 'Cardmarket' ? 'CM' : 'eB'}</div>
@@ -1267,8 +1153,10 @@ function verkaufDialog(id) {
     <div class="knopfleiste">
       ${aktiv(v) ? `<button class="knopf" id="vdZu">${v.ek === null ? 'Einkauf zuordnen' : 'EK ändern'}</button>
         <button class="knopf zwei" id="vdPorto">Porto ${v.porto === null ? 'eintragen' : 'ändern'}</button>` : ''}
+      ${re ? `<button class="knopf zwei" onclick="reDetail('${esc(re.nr)}')">📄 Rechnung ${esc(re.nr)}</button>` : reFaehig(v) ? '<button class="knopf zwei" id="vdRe">📄 Rechnung erstellen</button>' : ''}
       <a class="knopf zwei" href="${bestellLink(v)}" target="_blank" rel="noopener">Bestellung öffnen</a>
       <button class="knopf zwei" onclick="dialogZu()">Schließen</button></div>`, box => {
+    const rb = $('#vdRe', box); if (rb) rb.onclick = async () => { rb.disabled = true; try { await reAnhaengen([id]); reDetail(reZuVerkauf(id).nr); } catch (e) { toast('Fehler: ' + e.message); rb.disabled = false; } };
     const zu = $('#vdZu', box); if (zu) zu.onclick = () => zuordnenDialog(id);
     const po = $('#vdPorto', box); if (po) po.onclick = () => { dialogZu(); portoDialog(id); };
   });
@@ -1788,10 +1676,10 @@ function samAusMasterliste(d) {
     produkt: t(o.Produkt), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']),
     bereich: n.startsWith('Gewerblich') ? 'gewerblich' : 'privat', notiz: t(o.Notiz) })));
   const karten = zeilen('Privat Karten').map(o => ({ id: o.ID, blatt: 'Privat Karten', karte: t(o.Karte), set: t(o.Set), nummer: t(o.Nummer), sprache: t(o.Sprache),
-    zustand: t(o.Zustand), seltenheit: t(o.Seltenheit), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'privat', notiz: t(o.Notiz) }));
+    zustand: t(o.Zustand), seltenheit: t(o.Seltenheit), anzahl: z(o.Anzahl), ek_stk: z(o['EK/Stk']), preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'privat', notiz: t(o.Notiz), bild: t(o['Bild (Link)']) }));
   const ex = zeilen('Gewerblich Karten').map(o => ({ id: o.ID, blatt: 'Gewerblich Karten', sprache: t(o.Sprache), karte: t(o.Karte), set: t(o.Set), set_code: t(o['Set-Code']),
     code: t(o.Kartencode), nummer: t(o.Nummer), anzahl: z(o.Anzahl), box: t(o.Box), seltenheit: t(o.Seltenheit), zustand: t(o.Zustand), ek_stk: z(o['EK/Stk']),
-    preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'gewerblich', bundle: '', erfasst: samIsoDatum(o['Erfasst am']), sku: t(o.SKU), notiz: t(o.Notiz) }));
+    preis_stk: z(o['Marktpreis/Stk']), wert: wert(o.Anzahl, o['Marktpreis/Stk']), bereich: 'gewerblich', bundle: '', erfasst: samIsoDatum(o['Erfasst am']), sku: t(o.SKU), notiz: t(o.Notiz), bild: t(o['Bild (Link)']) }));
   const summe = L => r2(L.reduce((a, p) => a + (p.wert || 0), 0));
   const priv = summe(sealed.filter(p => p.bereich === 'privat')) + summe(karten);
   const stand = String(d.stand || '').slice(0, 10);
@@ -1885,10 +1773,12 @@ function samLinie(L) {
 
 
 // ---------- Start ----------
-function geheZu(seite) { S.seite = seite; zeichnen(); }
+function geheZu(seite) { S.seite = seite; verlaufMerken(); S.gezeigt = null; zeichnen(); }
 window.geheZu = geheZu; window.dialogZu = dialogZu; window.ausgabeDialog = ausgabeDialog;
 
-document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { if (S.d) geheZu(b.dataset.seite); });
+document.querySelectorAll('#nav button[data-seite]').forEach(b => b.onclick = () => { if (S.d) geheZu(b.dataset.seite); });
+$('#navMehr').onclick = () => { if (S.d) mehrDialog(); };
+window.designDialog = () => designDialog();
 
 // ---------- Design: hell / dunkel / automatisch (wie Handy/PC) ----------
 const DESIGNS = { auto: ['🌓', 'Automatisch', 'wie dein Handy bzw. PC eingestellt ist'], hell: ['☀️', 'Hell', 'immer hell'], dunkel: ['🌙', 'Dunkel', 'immer dunkel – schont abends die Augen'] };
@@ -1941,7 +1831,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hatteSW || updateBereit) return;
     // Nicht mitten in einer Eingabe neu laden
-    if (!$('#dialog').hidden || ['einkauf', 'ausgaben'].includes(S.seite)) { updateBereit = true; toast('Neue App-Version – wird beim nächsten Öffnen geladen.'); }
+    if (!$('#dialog').hidden || ['ausgaben'].includes(S.seite)) { updateBereit = true; toast('Neue App-Version – wird beim nächsten Öffnen geladen.'); }
     else location.reload();
   });
 }

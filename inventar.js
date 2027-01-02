@@ -76,6 +76,20 @@ const invSetAusName = n => { const m = String(n).replace(/^pokémon\s+/i, '').ma
 const invSpracheAusName = n => { const m = String(n).match(/\((Deutsch|Englisch|Japanisch|Koreanisch|Chinesisch|Spanisch|Französisch|Italienisch)\)/i); return m ? invSprache(m[1]) : 'Unbekannt'; };
 const invTage = iso => { if (!iso) return null; const d = new Date(iso); return isNaN(d) ? null : Math.max(0, Math.floor((Date.now() - d) / 864e5)); };
 
+// „Mega-Glurak X ex“, „Glurak VMAX“, „Alola-Kokowei“ → ein Pokémon. Gleiche Namen landen in einer Gruppe.
+const INV_POKE = {};
+function invPokemon(name) {
+  if (INV_POKE[name] !== undefined) return INV_POKE[name];
+  let n = String(name || '').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s+/g, ' ').trim();
+  n = n.replace(/[\s-]+(ex|gx|v|vmax|vstar|v-union|break|lv\.?\s?x)$/i, '').replace(/^mega[\s-]+/i, '').replace(/^((?!Porygon).+)\s[XY]$/, '$1')
+    .replace(/^(alola|galar|hisui|paldea)[\s-]+/i, '').replace(/^(Ns|N's|Hops|Lillys|Team Rockets|Cynthias|Mistys|Marys|Troys|Enigmaras|Heikes|Arvens|Rockos|Erikas|Strahlendes|Strahlender|Strahlende)\s+/i, '').replace(/^.*\sOgerpon$/, 'Ogerpon');
+  return INV_POKE[name] = n.trim() || String(name);
+}
+const INV_GRUPPEN = { pokemon: ['Pokémon', e => invPokemon(e.name), (f, w) => { f.pokemon = w; }], set: ['Set', e => e.set || 'Ohne Set', (f, w) => { f.set = w; }],
+  sprache: ['Sprache', e => e.sprache, (f, w) => { f.sprachen = [w]; }], unter: ['Art', e => (INV_UNTER.find(u => u.k === e.unter) || { n: 'Sonstige' }).n, (f, w) => { f.unter = (INV_UNTER.find(u => u.n === w) || {}).k || ''; }] };
+const invGruppenFuer = kat => kat === 'karten' ? ['pokemon', 'set', 'sprache', 'unter'] : kat === 'sport' ? ['pokemon', 'set', 'sprache'] : ['set', 'sprache'];
+const invGruppenName = (k, kat) => k === 'pokemon' && kat === 'sport' ? 'Spieler' : INV_GRUPPEN[k][0];
+
 // ---------- Datenmodell ----------
 // Eintrag: { id, quelle, bereich, kat, unter, name, set, code, sprache, anzahl, preis, ek, boxen[], tage, artikelId, bundleNein, hinweis }
 let INV_CACHE = null;
@@ -138,7 +152,7 @@ function invDaten() {
         unter: invUnter(p.karte, p.set, p.seltenheit, p.zustand), name: p.karte, set: p.set || '', code: p.code || p.nummer || '', sprache,
         anzahl, preis: preis !== null ? r2(preis) : null, ek: g.ekMenge === g.anzahl && g.ekMenge ? r2(g.ekSumme / g.ekMenge) : null,
         boxen: [...g.boxen].sort(), tage: invTage(g.erfasst), artikelId: '', seltenheit: p.seltenheit || '',
-        bundleNein: g.nein || (preis !== null && preis > BUNDLE_GRENZE), abgezogen, such: [p.set_code, g.sku.join(' ')].join(' '), zeilen: g.zeilen, zustand: p.zustand || '' });
+        bundleNein: g.nein || (preis !== null && preis > BUNDLE_GRENZE), abgezogen, such: [p.set_code, g.sku.join(' ')].join(' '), zeilen: g.zeilen, zustand: p.zustand || '', bild: p.bild || '' });
     });
   }
   INV_CACHE = { d: S.d, sam: SAM.d, L };
@@ -155,7 +169,7 @@ function invAusKarte(p, bereich) {
   return { id: 'k:' + bereich + ':' + p.karte + ':' + p.set + ':' + p.nummer + ':' + p.sprache, quelle: 'sammlung', bereich, kat: invKatKarte(p.set, p.seltenheit), seltenheit: p.seltenheit || '',
     unter: invUnter(p.karte, p.set, '', p.zustand), name: p.karte, set: p.set || '', code: p.nummer || '', sprache: invSprache(p.sprache),
     anzahl: invZahl(p.anzahl) || 0, preis: invZahl(p.preis_stk), ek: invZahl(p.ek_stk), boxen: [], tage: null, artikelId: '',
-    zustand: p.zustand || '', bundleNein: false, such: '', zeilen: p.id ? [{ id: p.id, blatt: p.blatt, anzahl: invZahl(p.anzahl) || 0 }] : [], notiz: p.notiz || '' };
+    zustand: p.zustand || '', bild: p.bild || '', bundleNein: false, such: '', zeilen: p.id ? [{ id: p.id, blatt: p.blatt, anzahl: invZahl(p.anzahl) || 0 }] : [], notiz: p.notiz || '' };
 }
 // Wert eines Eintrags: Marktpreis × Anzahl; ohne Marktpreis wie bisher der EK (damit nichts mit 0 zählt)
 const invWert = e => e.preis !== null ? e.preis * e.anzahl : (e.ek !== null ? e.ek * e.anzahl : 0);
@@ -177,7 +191,7 @@ function gewKachel() {
 }
 
 // ---------- Filter (bleiben beim Wechsel Gewerblich/Privat und zwischen Seiten erhalten) ----------
-const INV_FILTER_LEER = () => ({ kat: '', unter: '', sprachen: [], set: '', sort: 'wert', suche: '', preis: '', box: '' });
+const INV_FILTER_LEER = () => ({ gruppe: '', alle: false, pokemon: '', kat: '', unter: '', sprachen: [], set: '', sort: 'wert', suche: '', preis: '', box: '' });
 function invFilter() {
   if (!S.filter.inv) {
     let f = null; try { f = JSON.parse(localStorage.getItem('rb_bestandfilter') || 'null'); } catch (e) { f = null; }
@@ -194,6 +208,7 @@ function invAnwenden(L, f, ohne) {
   return L.filter(e => {
     if (ohne !== 'kat' && f.kat && e.kat !== f.kat) return false;
     if (f.kat === 'karten' && f.unter && e.unter !== f.unter) return false;
+    if (f.kat && f.pokemon && invPokemon(e.name) !== f.pokemon) return false;
     if (ohne !== 'sprache' && f.sprachen.length && !f.sprachen.includes(e.sprache)) return false;
     if (ohne !== 'set' && f.set && e.set !== f.set) return false;
     if (ohne !== 'box' && f.box && !e.boxen.includes(f.box)) return false;
@@ -221,7 +236,11 @@ function seiteInventar() {
   const alle = invDaten().L.filter(e => e.bereich === bereich);
   const L = invAnwenden(alle, f).sort(INV_SORTIERER[f.sort] || INV_SORTIERER.wert);
   const sum = invSummen(L);
-  const gefiltert = !!(f.kat || f.sprachen.length || f.set || f.suche || f.box || f.preis || f.unter);
+  // Ebenen: Kategorien → Gruppen (Pokémon, Set, Sprache, Art) → Einträge. Suche oder „Alle anzeigen“ springt direkt zur Liste.
+  const gruppen = f.kat ? invGruppenFuer(f.kat) : [], gewaehlt = !!(f.pokemon || f.set || f.sprachen.length || f.unter || f.preis || f.box);
+  if (f.kat && !f.alle && !f.gruppe && !gewaehlt) f.gruppe = gruppen[0];
+  const zeigGruppen = !!(f.kat && f.gruppe && gruppen.includes(f.gruppe) && !f.suche && !f.alle), zeigListe = !zeigGruppen && !!(f.kat || f.alle || f.suche || gewaehlt);
+  const gefiltert = !!(f.pokemon || f.kat || f.sprachen.length || f.set || f.suche || f.box || f.preis || f.unter);
   const samFehlt = !SAM.d;
 
   // Kategorien (Werte über den ganzen Bereich, mit den übrigen Filtern außer Kategorie)
@@ -244,6 +263,7 @@ function seiteInventar() {
   if (f.kat) chips.push(['kat', INV_KATS.find(k => k.k === f.kat).n]);
   if (f.kat === 'karten' && f.unter) chips.push(['unter', INV_UNTER.find(u => u.k === f.unter).n]);
   f.sprachen.forEach(s => chips.push(['sprache:' + s, invFlagge(s) + ' ' + s]));
+  if (f.pokemon) chips.push(['pokemon', f.pokemon]);
   if (f.set) chips.push(['set', 'Set: ' + f.set]);
   if (f.box) chips.push(['box', 'Box ' + f.box]);
   if (f.kat === 'karten' && f.preis) chips.push(['preis', f.preis === 'ueber' ? 'über 0,50 €' : 'bis 0,50 €']);
@@ -254,49 +274,71 @@ function seiteInventar() {
   const exHinweis = bereich === 'gewerblich' && SAM.d && SAM.d.ex.length
     ? `<span class="leise klein">EX-Karten-Liste: Stand ${samDatum(SAM.d.exStand)}</span>` : '';
 
+  const katInfo = INV_KATS.find(k => k.k === f.kat);
+  let gruppenHtml = '';
+  if (zeigGruppen) {
+    const G = {}; L.forEach(e => { const k = INV_GRUPPEN[f.gruppe][1](e), g = G[k] || (G[k] = { stk: 0, wert: 0, n: 0, sp: {}, bild: '' }); g.stk += e.anzahl; g.wert += invWert(e); g.n++; g.sp[e.sprache] = 1; if (!g.bild && e.bild && f.gruppe === 'pokemon') g.bild = e.bild; });
+    gruppenHtml = `<div class="grp-raster">${Object.entries(G).sort((a, b) => f.sort === 'name' ? a[0].localeCompare(b[0], 'de') : b[1].wert - a[1].wert).map(([k, g]) => `<button data-gw="${esc(k)}">
+      ${g.bild && /^https:/.test(g.bild) ? `<img src="${esc(g.bild)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span class="grp-t"><b>${f.gruppe === 'sprache' ? invFlagge(k) + ' ' : ''}${esc(k)}</b><span class="klein leise">${g.stk.toLocaleString('de-DE')} Stk${g.n > 1 ? ' · ' + g.n + ' verschiedene' : ''}</span>
+      <span class="klein">${f.gruppe === 'sprache' ? '' : Object.keys(g.sp).map(invFlagge).join(' ')}</span></span><span class="grp-w">${eur(r2(g.wert))}</span></button>`).join('')}</div>`;
+  }
   inhalt().innerHTML = `
-    <div class="bestand-kopf"><h1>Bestand</h1>${bereichUmschalter()}<button class="knopf klein keindruck" id="invNeu">+ Hinzufügen</button></div>
+    ${f.kat || f.alle ? `<nav class="pfad" aria-label="Pfad"><button data-pfad="0">Bestand</button>${f.kat ? `<span>›</span>${gewaehlt ? `<button data-pfad="1">${katInfo.n}</button><span>›</span><b>${esc(f.pokemon || f.set || f.sprachen.join(', ') || (INV_UNTER.find(u => u.k === f.unter) || {}).n || 'Auswahl')}</b>` : `<b>${katInfo.n}</b>`}` : '<span>›</span><b>Alles</b>'}</nav>` : ''}
+    <div class="bestand-kopf"><h1>${f.kat ? katInfo.ic + ' ' + esc(f.pokemon || katInfo.n) : 'Bestand'}</h1>${bereichUmschalter()}<button class="knopf klein keindruck" id="invNeu">+ Hinzufügen</button></div>
     ${samFehlt && bereich === 'privat' ? `<div class="karte"><div class="leer">${SAM.status === 'fehler' ? 'Keine Daten – die Sammlung konnte nicht geladen werden.' : 'Lade …'}</div></div>` : ''}
     <div class="hero" style="padding:18px 20px">
       <div class="label">Marktwert${gefiltert ? ' · gefiltert' : ''}</div>
-      <div class="gross" style="font-size:34px">${eur(sum.markt)}</div>
+      <div class="gross klickbar" data-iz="wert" style="font-size:34px">${eur(sum.markt)} ›</div>
       <div class="reihe-h">
-        <div class="pille"><div class="k">Einkaufswert${sum.ekStk < sum.stk ? ` (EK für ${sum.ekStk} von ${sum.stk} Stk)` : ''}</div><div class="w">${eur(sum.ek)}</div></div>
-        <div class="pille"><div class="k">möglicher Gewinn${sum.ekStk < sum.stk ? ' (nur mit EK)' : ''}</div><div class="w">${eur(sum.gewinn)}</div></div>
-        <div class="pille"><div class="k">Stück</div><div class="w">${sum.stk.toLocaleString('de-DE')}</div></div>
+        <div class="pille klickbar" data-iz="ek"><div class="k">Einkaufswert ›${sum.ekStk < sum.stk ? ` (EK für ${sum.ekStk} von ${sum.stk} Stk)` : ''}</div><div class="w">${eur(sum.ek)}</div></div>
+        <div class="pille klickbar" data-iz="gewinn"><div class="k">möglicher Gewinn ›${sum.ekStk < sum.stk ? ' (nur mit EK)' : ''}</div><div class="w">${eur(sum.gewinn)}</div></div>
+        <div class="pille klickbar" data-iz="stk"><div class="k">Stück ›</div><div class="w">${sum.stk.toLocaleString('de-DE')}</div></div>
       </div>
     </div>
-    ${privatExtra}
-    <div class="inv-kats">${katKarten}</div>
+    ${f.kat || f.alle ? '' : privatExtra}
+    ${f.kat || f.alle ? '' : `<div class="inv-kats">${katKarten}</div><div class="knopfleiste keindruck" style="margin:0 0 12px"><button class="knopf zwei" id="invAlles">Alles auf einmal anzeigen (${alle.length})</button></div>`}
+    ${f.kat ? `<div class="segment grp-wahl keindruck">${gruppen.map(g => `<button data-gr="${g}" class="${zeigGruppen && f.gruppe === g ? 'aktiv' : ''}">${invGruppenName(g, f.kat)}</button>`).join('')}<button data-gr="-" class="${zeigGruppen ? '' : 'aktiv'}">Alle Einträge</button></div>` : ''}
     <div class="inv-filter keindruck">
       <input id="invSuche" type="search" placeholder="Suchen: Name, Set-Code, Kartencode …" value="${esc(f.suche)}">
-      <div class="inv-reihe">
+      <div class="inv-reihe" ${zeigListe ? '' : 'hidden'}>
         <select id="invSet"><option value="">Alle Sets / Serien</option>${sets.map(s => `<option ${s === f.set ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
         <select id="invSort">${Object.entries(INV_SORT).map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>Sortieren: ${n}</option>`).join('')}</select>
         ${boxen.length ? `<select id="invBox"><option value="">Alle Boxen</option>${boxen.map(b => `<option value="${esc(b)}" ${b === f.box ? 'selected' : ''}>Box ${esc(b)}</option>`).join('')}</select>` : ''}
       </div>
-      ${sprachen.length > 1 ? `<div class="chipleiste">${sprachen.map(s => `<button data-sprache="${esc(s)}" class="${f.sprachen.includes(s) ? 'aktiv' : ''}">${invFlagge(s)} ${esc(s)}</button>`).join('')}</div>` : ''}
-      ${f.kat === 'karten' ? `
+      ${sprachen.length > 1 && zeigListe ? `<div class="chipleiste">${sprachen.map(s => `<button data-sprache="${esc(s)}" class="${f.sprachen.includes(s) ? 'aktiv' : ''}">${invFlagge(s)} ${esc(s)}</button>`).join('')}</div>` : ''}
+      ${f.kat === 'karten' && zeigListe ? `
         <div class="chipleiste">${INV_UNTER.filter(u => unterZahl[u.k]).map(u => `<button data-unter="${u.k}" class="${f.unter === u.k ? 'aktiv' : ''}">${u.n}<span class="zahl">${unterZahl[u.k]}</span></button>`).join('')}</div>
         <div class="segment inv-preis"><button data-preis="" class="${!f.preis ? 'aktiv' : ''}">Alle Preise</button><button data-preis="ueber" class="${f.preis === 'ueber' ? 'aktiv' : ''}">über 0,50 €</button><button data-preis="bis" class="${f.preis === 'bis' ? 'aktiv' : ''}">bis 0,50 €</button></div>` : ''}
     </div>
-    ${chips.length ? `<div class="inv-aktiv">${chips.map(([k, n]) => `<button class="chip-x" data-weg="${esc(k)}">${esc(n)} <span aria-hidden="true">✕</span></button>`).join('')}
+    ${chips.length && zeigListe ? `<div class="inv-aktiv">${chips.map(([k, n]) => `<button class="chip-x" data-weg="${esc(k)}">${esc(n)} <span aria-hidden="true">✕</span></button>`).join('')}
       <button class="link-knopf" id="invReset">Alle zurücksetzen</button></div>` : ''}
-    <div class="inv-info"><span class="leise klein">${L.length} ${L.length === 1 ? 'Eintrag' : 'Einträge'} · ${sum.stk.toLocaleString('de-DE')} Stk${bereich === 'gewerblich' ? ' · Eintrag mit Artikel-ID antippen für Details' : ''}</span>${exHinweis}</div>
-    <div class="liste" id="invListe">${sichtbar.map(invZeile).join('') || `<div class="leer">${alle.length ? 'Nichts gefunden – Filter anpassen.' : 'Kein Bestand.'}</div>`}</div>
-    ${L.length > sichtbar.length ? `<div class="knopfleiste" style="justify-content:center"><button class="knopf zwei" id="invMehr">Weitere ${L.length - sichtbar.length} anzeigen</button></div>` : ''}`;
+    ${gruppenHtml}
+    <div class="inv-info" ${zeigListe ? '' : 'hidden'}><span class="leise klein">${L.length} ${L.length === 1 ? 'Eintrag' : 'Einträge'} · ${sum.stk.toLocaleString('de-DE')} Stk${bereich === 'gewerblich' ? ' · Eintrag mit Artikel-ID antippen für Details' : ''}</span>${exHinweis}</div>
+    <div class="liste" id="invListe">${!zeigListe ? '' : sichtbar.map(invZeile).join('') || `<div class="leer">${alle.length ? 'Nichts gefunden – Filter anpassen.' : 'Kein Bestand.'}</div>`}</div>
+    ${zeigListe && L.length > sichtbar.length ? `<div class="knopfleiste" style="justify-content:center"><button class="knopf zwei" id="invMehr">Weitere ${L.length - sichtbar.length} anzeigen</button></div>` : ''}`;
 
   // Ereignisse
   const neu = () => { invFilterSpeichern(); INV_ANZAHL = 150; seiteInventar(); };
   bereichVerbinden();
-  document.querySelectorAll('[data-kat]').forEach(b => b.onclick = () => { f.kat = f.kat === b.dataset.kat ? '' : b.dataset.kat; f.unter = ''; f.preis = ''; f.set = ''; neu(); });
+  const ebene = fn => { verlaufMerken(); fn(); history.replaceState(Object.assign(verlaufStand(), { y: 0 }), ''); neu(); window.scrollTo(0, 0); };
+  const leeren = () => Object.assign(f, { pokemon: '', unter: '', preis: '', set: '', box: '', sprachen: [], suche: '', alle: false, gruppe: '' });
+  document.querySelectorAll('main .inv-kat').forEach(b => b.onclick = () => ebene(() => { leeren(); f.kat = b.dataset.kat; }));
+  document.querySelectorAll('[data-pfad]').forEach(b => b.onclick = () => ebene(() => { leeren(); if (b.dataset.pfad === '0') f.kat = ''; }));
+  document.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => ebene(() => { const g = b.dataset.gr; f.alle = g === '-'; f.gruppe = g === '-' ? '' : g; if (g !== '-') INV_GRUPPEN[g][2](f, ''), f.sprachen = f.sprachen.filter(Boolean); }));
+  document.querySelectorAll('[data-gw]').forEach(b => b.onclick = () => ebene(() => { const w = b.dataset.gw; if (f.gruppe === 'set' && w === 'Ohne Set') { f.alle = true; f.gruppe = ''; return; } INV_GRUPPEN[f.gruppe][2](f, w); f.gruppe = ''; }));
+  const al = $('#invAlles'); if (al) al.onclick = () => ebene(() => { leeren(); f.kat = ''; f.alle = true; });
+  document.querySelectorAll('[data-iz]').forEach(b => { tastbar(b); b.onclick = () => {
+    const was = b.dataset.iz, fn = { wert: invWert, ek: e => (e.ek || 0) * e.anzahl, gewinn: e => e.ek !== null && e.preis !== null ? (e.preis - e.ek) * e.anzahl : 0, stk: e => e.anzahl }[was], T = L.filter(e => fn(e));
+    postenDialog({ wert: 'Marktwert', ek: 'Einkaufswert', gewinn: 'Möglicher Gewinn', stk: 'Stück' }[was], was === 'stk' ? sum.stk.toLocaleString('de-DE') : eur({ wert: sum.markt, ek: sum.ek, gewinn: sum.gewinn }[was]),
+      T.map(e => ({ t: e.name, u: [invFlagge(e.sprache), e.set !== e.name ? e.set : '', e.code, e.anzahl + '×'].filter(Boolean).join(' · '), b: was === 'stk' ? e.anzahl + '×' : eur(r2(fn(e))), s: fn(e), d: -(e.tage || 0), k: () => e.artikelId ? artikelDialog(e.artikelId) : invAendernDialog(e) })),
+      was === 'ek' || was === 'gewinn' ? `<p class="klein leise">Einkaufspreis bekannt für ${sum.ekStk} von ${sum.stk} Stück</p>` : ''); }; });
   document.querySelectorAll('[data-sprache]').forEach(b => b.onclick = () => { const s = b.dataset.sprache; f.sprachen = f.sprachen.includes(s) ? f.sprachen.filter(x => x !== s) : f.sprachen.concat(s); neu(); });
   document.querySelectorAll('[data-unter]').forEach(b => b.onclick = () => { f.unter = f.unter === b.dataset.unter ? '' : b.dataset.unter; neu(); });
   document.querySelectorAll('[data-preis]').forEach(b => b.onclick = () => { f.preis = b.dataset.preis; neu(); });
   document.querySelectorAll('[data-weg]').forEach(b => b.onclick = () => {
     const k = b.dataset.weg;
     if (k.startsWith('sprache:')) f.sprachen = f.sprachen.filter(x => x !== k.slice(8));
-    else if (k === 'kat') { f.kat = ''; f.unter = ''; f.preis = ''; }
+    else if (k === 'kat') { f.kat = ''; f.unter = ''; f.preis = ''; f.pokemon = ''; }
     else f[k] = '';
     neu();
   });
@@ -381,7 +423,7 @@ const invKomma = v => v === null || v === undefined ? '' : String(v).replace('.'
 
 function invAendernDialog(e) {
   const mehrere = (e.zeilen || []).length > 1;
-  dialog(`<h2 style="margin-top:0">${esc(e.name)}</h2>
+  dialog(`${e.bild && /^https:/.test(e.bild) ? `<img class="karten-bild" src="${esc(e.bild)}" alt="${esc(e.name)}" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<h2 style="margin-top:0">${esc(e.name)}</h2>
     <div class="klein leise">${esc(invBeschreibung(e))}<br>Masterliste: ${esc(e.zeilen && e.zeilen[0] ? e.zeilen[0].blatt : INV_BLATT(e.bereich, e.kat))}${e.zeilen && e.zeilen.length ? ' · ' + e.zeilen.map(z => esc(z.id)).join(', ') : ''}</div>
     ${mehrere ? `<div class="klein" style="margin-top:8px"><b>Anzahl je Box</b></div>${e.zeilen.map((z, i) => `<div class="reihe"><div><label>${z.box ? 'Box ' + esc(z.box) : esc(z.id)}</label><input class="iAnzBox" data-i="${i}" inputmode="numeric" value="${z.anzahl}"></div></div>`).join('')}`
       : `<div class="reihe"><div><label>Anzahl</label><input id="iAnz" inputmode="numeric" value="${e.anzahl}"></div></div>`}

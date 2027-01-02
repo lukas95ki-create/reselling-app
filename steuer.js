@@ -64,7 +64,7 @@ const steuerDatum = v => jwSpaet(v) ? new Date(UST_AB, 0, 1, 12) : v.datum;
 function verkaufSteuer(v, probe) {
   if (!aktiv(v) || v.status === 'Unbezahlt') return null;
   if (!probe && !ustJahr(steuerDatum(v).getFullYear())) return null;
-  const brutto = Math.max(0, umsatzVon(v)), hand = ST.d['V:' + v.id];
+  const brutto = Math.max(0, umsatzVon(v)), hand = v.rechnung ? (v.rechnung === '25a' ? '25a' : '19') : ST.d['V:' + v.id];
   let teile;
   const z = S.d.Z.filter(x => x.verkaufId === v.id && x.menge > 0 && x.artikelId);
   if (hand) teile = [{ h: hand === '25a' ? 'p' : 'i', anteil: 1, ek: v.ek }];
@@ -75,22 +75,24 @@ function verkaufSteuer(v, probe) {
       return { h: herkunftArtikel(x.artikelId), anteil, ek: v.ek === null ? null : v.ek * anteil, neu: !!(b && b.datum && b.datum.getFullYear() >= UST_AB) };
     });
   } else teile = [{ h: '', anteil: 1, ek: v.ek }];
-  let ust = 0, klar = true, grund = '', vstEk = 0; const arten = new Set();
+  let ust = 0, klar = true, grund = '', vstEk = 0, b19 = 0; const arten = new Set();
   teile.forEach(t => {
     const b = brutto * t.anteil;
     if (t.h === 'p' && t.ek !== null) { arten.add('25a'); ust += Math.max(0, b - t.ek) * UST; return; }
     if (t.h === 'p') { klar = false; grund = 'Einkaufspreis fehlt – ohne ihn keine Differenzbesteuerung'; }
     if (!t.h) { klar = false; grund = grund || 'Herkunft der Ware unklar'; }
-    arten.add('19'); ust += b * UST;
+    arten.add('19'); ust += b * UST; b19 += b;
     if (t.h === 'r' && t.neu && t.ek !== null) vstEk += t.ek * UST;
   });
   ust = r2(ust);
-  return { ust, basis: ust / 0.19, art: arten.size > 1 ? 'gemischt' : [...arten][0], klar, grund, vstEk: r2(vstEk), vstGeb: jwSpaet(v) ? 0 : r2((v.gebuehren || 0) * UST) };   // Gebühren aus 2026: keine Vorsteuer
+  return { ust, basis: ust / 0.19, art: arten.size > 1 ? 'gemischt' : [...arten][0], klar, grund, b19: r2(b19), vstEk: r2(vstEk), vstGeb: jwSpaet(v) ? 0 : r2((v.gebuehren || 0) * UST) };   // Gebühren aus 2026: keine Vorsteuer
 }
 
 // Gewinn aller Verkäufe ab 2027 nach Umsatzsteuer rechnen (Rohwert der Tabelle bleibt in gewinnRoh)
 function steuerAnwenden() {
   if (!S.d) return;
+  S.d.V = S.d.V.filter(v => !v.rechnung).concat(reVerkaeufe());   // bezahlte eigene Rechnungen zählen wie Verkäufe
+  S.d.E.forEach(e => { e.privatKauf = ST.d['W:' + e.nr] === 'p'; });
   S.d.V.forEach(v => {
     if (v.gewinnRoh === undefined) v.gewinnRoh = v.gewinn;
     v.st = verkaufSteuer(v);
@@ -163,7 +165,7 @@ function seiteTopf() {
   const Z = zeitraeume.filter(z => z.keys[0] <= iso().slice(0, 7)).map(z => Object.assign(z, { s: steuerSumme(z.keys) }));
   const unklar = S.d.V.filter(v => v.st && !v.st.klar).sort((a, b) => b.datum - a.datum);
   const ohneArt = S.d.E.filter(e => gueltig(e) && e.quelle !== 'Übernahme' && !ST.d['E:' + e.nr]).sort((a, b) => b.datum - a.datum);
-  const kachel = (w, txt) => `<div class="kachel"><div class="wert">${w}</div><div class="text">${txt}</div></div>`;
+  const kachel = (w, txt, was) => `<div class="kachel klickbar" onclick="topfPosten('${was}',${j})"><div class="wert">${w}</div><div class="text">${txt} ›</div></div>`;
   inhalt().innerHTML = `
     <p class="klein keindruck" style="margin:0"><a href="#" onclick="geheZu('finanzamt');return false">← Steuer</a></p><h1>🏦 Steuer-Topf</h1>
     ${ST.lokal ? '<div class="hinweis klein">Das Google-Script kennt den Steuer-Speicher noch nicht. Eingaben auf dieser Seite gelten nur auf diesem Gerät.</div>' : ''}
@@ -180,8 +182,8 @@ function seiteTopf() {
       <div class="knopfleiste keindruck">${t.offen > 0 ? `<button class="knopf" id="tWeg">✓ ${eur(t.offen)} weggelegt</button>` : ''}<button class="knopf zwei" id="tWegAendern">Betrag ändern</button></div>
       <p class="leise klein">Alles ist fürs ganze Jahr ${j} zusammengezählt. Zahlst du ans Finanzamt, nimm das Geld aus dem Topf und lass „weggelegt“ stehen.</p>
       <div class="kacheln mini">
-        ${kachel(eur(t.ust19), 'USt normal 19 %')}${kachel(eur(t.ust25), 'USt Differenz § 25a')}
-        ${kachel('− ' + eur(t.vstWare), 'Vorsteuer Ware')}${kachel('− ' + eur(t.vstGeb), 'Vorsteuer eBay/Cardmarket')}${kachel('− ' + eur(t.vstAus), 'Vorsteuer Ausgaben')}
+        ${kachel(eur(t.ust19), 'USt normal 19 %', 'ust19')}${kachel(eur(t.ust25), 'USt Differenz § 25a', 'ust25')}
+        ${kachel('− ' + eur(t.vstWare), 'Vorsteuer Ware', 'vstWare')}${kachel('− ' + eur(t.vstGeb), 'Vorsteuer eBay/Cardmarket', 'vstGeb')}${kachel('− ' + eur(t.vstAus), 'Vorsteuer Ausgaben', 'vstAus')}
       </div>` : ''}
     ${probe ? `<div class="hero" style="padding:18px 20px"><div class="label">Testlauf: Wenn die Regeln schon im ${heute.toLocaleDateString('de-DE', { month: 'long' })} gelten würden</div>
       <div class="gross" style="font-size:34px">${eur(probe.zahllast)}</div>
@@ -264,29 +266,30 @@ function mailEinkaeufe() {
 function mailKarten() {
   const L = mailEinkaeufe(); if (!L.length) return '';
   return `<h2>📧 Einkäufe aus deinen Mails <span class="chip gelb">${L.length}</span></h2>
-    <p class="leise klein" style="margin-top:-6px">Geschäftlich oder privat? Privat wird nicht erfasst.</p>
+    <p class="leise klein" style="margin-top:-6px">Unklar, ob geschäftlich. Tippe an, was es war. Privat wird nicht erfasst.</p>
     <div class="liste">${L.map(p => `<div class="eintrag" style="grid-template-columns:1fr auto"><div class="haupt" style="white-space:normal">${esc((p.positionen || []).map(x => (x.menge > 1 ? x.menge + '× ' : '') + x.produkt).join(', '))}</div><div class="rechts">${eur(Number(p.betrag))}</div>
       <div class="unter" style="grid-column:1/-1"><span>${dt(new Date(p.datum + 'T12:00:00'))}</span><span>${esc(p.haendler)}</span>${p.typ === 'ausgabe' ? `<span class="chip">Ausgabe: ${esc(p.kategorie || 'Sonstiges')}</span>` : `<span class="chip">Ware</span>${herkunftChip(p.herkunft)}`}${p.frage ? `<span>${esc(p.frage)}</span>` : ''}</div>
-      <div class="knopfleiste" style="grid-column:1/-1;margin-top:6px"><button class="knopf klein" data-mja="${esc(p.key)}">✓ Geschäftlich</button><button class="knopf klein zwei" data-mnein="${esc(p.key)}">🏠 Privat</button></div></div>`).join('')}</div>`;
+      <div class="knopfleiste" style="grid-column:1/-1;margin-top:6px">${p.typ === 'ausgabe' ? `<button class="knopf klein" data-mja="${esc(p.key)}">✓ Geschäftlich</button>` : `<button class="knopf klein" data-mja="${esc(p.key)}" data-mw="b">📦 Bestand</button><button class="knopf klein zwei" data-mja="${esc(p.key)}" data-mw="d">🚚 Direkt an Kunden</button>`}<button class="knopf klein zwei" data-mnein="${esc(p.key)}">🏠 Privat</button></div></div>`).join('')}</div>`;
 }
 function mailVerbinden() {
   document.querySelectorAll('[data-mnein]').forEach(b => b.onclick = async () => { if (await steuerSpeichern({ [b.dataset.mnein]: 'nein' }, 'Als privat gemerkt')) zeichnen(); });
   document.querySelectorAll('[data-mja]').forEach(b => b.onclick = async () => {
     const p = mailEinkaeufe().find(x => x.key === b.dataset.mja); if (!p) return;
     document.querySelectorAll('[data-mja], [data-mnein]').forEach(x => { x.disabled = true; });
-    try { await mailUebernehmen(p); toast('Erfasst'); await laden(); }
+    try { await mailUebernehmen(p, b.dataset.mw); toast('Erfasst'); await laden(); }
     catch (e) { toast('Fehler: ' + e.message); zeichnen(); }
   });
 }
 // Übernimmt einen Mail-Einkauf in Einkäufe bzw. Ausgaben (auch von der geplanten Aufgabe benutzt)
-async function mailUebernehmen(p) {
+async function mailUebernehmen(p, wohin) {
   const n = { datum: p.datum, haendler: p.haendler || '', zahlungsart: p.zahlungsart || 'Sonstiges', beleg: null }, notiz = 'aus Mail' + (p.bestellnr ? ', Bestellnr. ' + p.bestellnr : '');
-  if (p.bestellnr && S.d.E.some(e => String(e.bestellnr) === String(p.bestellnr) && gueltig(e))) { await steuerSpeichern({ [p.key]: 'ja' }); throw new Error('Steht schon im Buch'); }
+  if (p.bestellnr && S.d.E.some(e => String(e.bestellnr) === String(p.bestellnr) && e.status !== 'Storniert')) { await steuerSpeichern({ [p.key]: 'ja' }); throw new Error('Steht schon im Buch'); }
   const r = p.typ === 'ausgabe'
     ? await api('ausgabeNeu', Object.assign(n, { betrag: Number(p.betrag), kategorie: p.kategorie || 'Sonstiges', beschreibung: p.positionen.map(x => x.produkt).join(', ') + ' (' + notiz + ')' }))
     : await api('einkaufNeu', Object.assign(n, { shop: p.shop || '', bestellnr: p.bestellnr || '', versand: Number(p.versand) || 0, notiz,
       positionen: p.positionen.map(x => ({ produkt: x.produkt, kategorie: x.kategorie || 'TCG / Sammelkarten', menge: Number(x.menge) || 1, preisStueck: Number(x.preisStueck), suchbegriff: '' })) }));
   const nr = r.ergebnis && r.ergebnis.belegNr, e = { [p.key]: 'ja' };
+  if (nr && wohin && p.typ !== 'ausgabe') e['W:' + nr] = wohin;
   if (nr && p.herkunft) e[(p.typ === 'ausgabe' ? 'X:' : 'E:') + nr] = p.herkunft;
   await steuerSpeichern(e);
   return nr;

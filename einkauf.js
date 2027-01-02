@@ -1,4 +1,4 @@
-/* Reselling-Buch Version 2 – Einkaufsseite als Dashboard, Kennzeichnung „Wohin ging die Ware?“, Startseite, Menü „Mehr“.
+/* Reselling-Buch – Einkaufsseite als Dashboard, Kennzeichnung „Wohin ging die Ware?“, Startseite, Menü „Mehr“.
  * Speicher (Reiter „Steuer“): W:<Beleg-Nr> = b (Bestand) | d (direkt an den Kunden / Dropshipping) | p (privat).
  * Ohne Eintrag: Produktname enthält „Direktversand“ → d, sonst b.
  * d: Ware zählt als Betriebsausgabe, aber nicht zum Bestand; sie wird einem Verkauf zugeordnet.
@@ -33,6 +33,7 @@ function zuTun(nurEinkauf) {
     ['🏦', S.d.E.filter(artOffen).length, 'Einkäufe ohne Steuerart', 'Woher kommt die Ware?', "einkaufZeigen('steuer')"]];
   const L = nurEinkauf ? ek : [
     ['📮', zuVersenden().filter(v => !erl[v.id]).length, 'Pakete verschicken', 'Packen, Etikett, abhaken', "geheZu('versand')"],
+    ['📄', reUeberfaellig().length, 'Rechnungen überfällig', 'Noch kein Geld eingegangen', "S.filter.re={monat:'',zeig:'frei',suche:'',anzahl:40};geheZu('rechnungen')"],
     ...ek,
     ['🧾', ohneEk().length, 'Verkäufe ohne Einkaufspreis', 'Sonst fehlt der Gewinn', "filterSetzen('ekfehlt')"],
     ['✉️', S.d.V.filter(portoFehlt).length, 'Verkäufe ohne Porto', 'Was hat der Versand gekostet?', "filterSetzen('portofehlt')"]];
@@ -73,8 +74,8 @@ function seiteEinkauf() {
       <button class="knopf zwei" onclick="ausgabeDialog()">🧾 Ausgabe erfassen</button>
       <button class="knopf zwei" onclick="geheZu('ausgaben')">Alle Ausgaben ›</button></div>
     <div class="kacheln">
-      ${kachel('🛒', summe(imM), `Einkauf ${new Date().toLocaleDateString('de-DE', { month: 'long' })} · ${imM.length}`)}
-      ${kachel('📅', summe(imJ), `Einkauf ${j} · ${imJ.length}`)}
+      ${kachel('🛒', summe(imM), `Einkauf ${new Date().toLocaleDateString('de-DE', { month: 'long' })} · ${imM.length} ›`, "einkaufPosten('monat')")}
+      ${kachel('📅', summe(imJ), `Einkauf ${j} · ${imJ.length} ›`, "einkaufPosten('jahr')")}
       ${kachel('📦', eur(r2(lager.reduce((x, b) => x + b.rest * b.ekStueck, 0))), 'Eingekaufte Ware auf Lager ›', "S.filter.bereich='gewerblich';geheZu('bestand')")}
       ${kachel('🚚', summe(direkt), `Direkt an Kunden ${j} · ${direkt.length} ›`, "einkaufZeigen('d')")}</div>
     <h2>Zu erledigen</h2>${zuTunHtml(zuTun(true), 'Alle Einkäufe sind eingeordnet.')}
@@ -240,13 +241,13 @@ function seiteStart() {
   inhalt().innerHTML = `
     <div class="hero"><div class="klickbar" onclick="auswertung({jahr:${j},monate:['${monat}']})"><div class="label">Umsatz ${mName} ›</div><div class="gross">${eur(umsatzM)}</div></div>
       <div class="reihe-h">
-        <div class="pille klickbar" onclick="auswertung({jahr:${j},monate:['${monat}']})"><div class="k">Gewinn ${mName}</div><div class="w">${eur(gewinnM)}</div></div>
-        <div class="pille klickbar" onclick="geheZu('verkaeufe')"><div class="k">Heute verkauft</div><div class="w">${heute.length} · ${eur(r2(heute.reduce((s, v) => s + umsatzVon(v), 0)))}</div></div>
-        <div class="pille klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="k">Umsatz ${j}</div><div class="w">${eur(k.umsatz)}</div></div>
-        <div class="pille klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="k">Gewinn ${j}</div><div class="w">${eur(k.gewinn)}</div></div></div></div>
+        <div class="pille klickbar" data-kz="gewinn"><div class="k">Gewinn ${mName} ›</div><div class="w">${eur(gewinnM)}</div></div>
+        <div class="pille klickbar" id="stHeute"><div class="k">Heute verkauft ›</div><div class="w">${heute.length} · ${eur(r2(heute.reduce((s, v) => s + umsatzVon(v), 0)))}</div></div>
+        <div class="pille klickbar" onclick="auswertung({jahr:${j},monate:[]})"><div class="k">Umsatz ${j} ›</div><div class="w">${eur(k.umsatz)}</div></div>
+        <div class="pille klickbar" onclick="euerPosten('gewinn',${j})"><div class="k">Gewinn ${j} ›</div><div class="w">${eur(k.gewinn)}</div></div></div></div>
     <div class="schnell2 keindruck">
       <button onclick="einkaufDialog()"><span class="ic">🛒</span>Einkauf erfassen</button><button onclick="ausgabeDialog()"><span class="ic">🧾</span>Ausgabe erfassen</button>
-      <button onclick="geheZu('versand')"><span class="ic">📮</span>Pakete</button><button onclick="invNeuDialog('gewerblich')"><span class="ic">🃏</span>Karte in Bestand</button></div>
+      <button onclick="geheZu('rechnungen')"><span class="ic">📄</span>Rechnungen</button><button onclick="invNeuDialog('gewerblich')"><span class="ic">🃏</span>Karte in Bestand</button></div>
     <h2>Zu erledigen</h2>${zuTunHtml(zuTun(), 'Alles erledigt.')}
     <div class="raster zwei">
       <div class="karte"><div class="karte-kopf"><h3>Umsatz pro Monat</h3><span class="leise klein">${j}</span></div>${dia.html}${budgetLegende()}</div>
@@ -259,6 +260,7 @@ function seiteStart() {
       ${alt.length > 8 ? `<p class="klein"><a href="#" onclick="invFilterSetzen({sort:'alter'});S.filter.bereich='gewerblich';geheZu('bestand');return false">Alle ${alt.length} →</a></p>` : ''}</details>` : ''}
     ${S.d.e.fehler && S.d.e.fehler !== '–' ? `<div class="hinweis klein">Letzter Abruf meldet: ${esc(S.d.e.fehler)}</div>` : ''}`;
   dia.verbinden();
+  kzVerbinden(S.d.V.filter(v => v.monat === monat), monatName(monat)); $('#stHeute').onclick = () => kennzahl('umsatz', heute, 'heute');
   document.querySelectorAll('[data-konto]').forEach(z => z.onclick = () => auswertung({ jahr: j, monate: [], konto: z.dataset.konto }));
   document.querySelectorAll('main [data-artikel]').forEach(z => z.onclick = () => artikelDialog(z.dataset.artikel));
   aktionenVerbinden();
@@ -267,11 +269,11 @@ function seiteStart() {
 // ---------- Menü „Mehr“ (Handy) ----------
 function mehrDialog() {
   const pakete = zuVersenden().filter(v => !erledigtListe()[v.id]).length;
-  const G = [['Verkauf', [['📮', 'Pakete', "geheZu('versand')", pakete], ['📈', 'Auswertung', 'auswertung()']]],
+  const G = [['Verkauf', [['📮', 'Pakete', "geheZu('versand')", pakete], ['📄', 'Rechnungen', "geheZu('rechnungen')"], ['📈', 'Auswertung', 'auswertung()']]],
     ['Einkauf & Kosten', [['🧾', 'Ausgaben', "geheZu('ausgaben')"], ['✂️', 'Was kann ich absetzen?', "steuerTab('absetzen')"]]],
     ['Finanzen', [['📊', 'Berichte', "geheZu('berichte')"], ['🏛️', 'Steuer', "steuerTab('ueberblick')"], ['🏦', 'Steuer-Topf', "geheZu('topf')"], ['📝', 'Steuererklärung', "geheZu('steuer')"], ['☑️', 'Steuer-Aufgaben', "steuerTab('aufgaben')"]]],
     ['Ware', [['💎', 'Private Sammlung', 'samOeffnen()']]],
-    ['App', [['🌓', 'Hell / Dunkel', 'designDialog()', 0, true], ['↩️', 'Alte Version öffnen', "location.href='../'"]]]];
+    ['App', [['🌓', 'Hell / Dunkel', 'designDialog()', 0, true]]]];
   dialog(`<div class="titelzeile"><h2 style="margin:0">Mehr</h2><button class="knopf zwei klein" style="margin:0" onclick="dialogZu()">Schließen</button></div>
     ${G.map(([t, L]) => `<h3 class="mehr-titel">${t}</h3><div class="mehr-raster">${L.map(x => `<button onclick="${x[4] ? '' : 'dialogZu();'}${x[2]}"><span class="ic">${x[0]}</span><span>${x[1]}</span>${x[3] ? `<b class="tun-zahl">${x[3]}</b>` : ''}</button>`).join('')}</div>`).join('')}`);
 }

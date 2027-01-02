@@ -13,14 +13,23 @@ Lukas will nicht mit „zwei verschiedenen Claudes“ reden. Alle arbeiten nach 
 - Seite „Verkäufe“ (ab v27): Umschalter Monat/Jahr, Kacheln (Verkäufe, Umsatz, Gewinn, Ø Gewinn, Marge, Gebühren, Porto, offen) mit Vergleich zum Vormonat/Vorjahr; Jahr = Monatstabelle. Rechnet über `vkZahlen()`. Im Tageskopf stehen Umsatz und Gewinn des Tages, Verkäufe ohne EK/Porto als „offen“ (ab v31).
 - Sammlung (privat), Sealed-Langzeitbestand, 151C (gewerblich) und EX-Karten kommen aus `data/sammlung.enc`.
 
-## Version 2 zum Testen (seit 02.01.2027) – Ordner `v2/`
-- Adresse: …/reselling-app/v2/ – gleiche Google-Tabelle, gleicher Zugang wie Version 1. Version 1 (Hauptordner) bleibt unverändert, bis Lukas sich entscheidet.
-  Speicherstand davor: Branch `speicherstand-2027-01-02`. Solange beide laufen: Korrekturen an Rechenlogik in BEIDEN Ordnern machen.
-  Version in v2: `APP_VERSION` (app.js), `CACHE` (sw.js, muss mit `reselling-v2-` anfangen), `?v=` (index.html).
-- `v2/einkauf.js`: Einkauf als Dashboard (Knopf → Fenster), Startseite mit „Zu erledigen“, Handy-Menü „Mehr“.
+## Haupt-App ab v32 (02.01.2027): frühere „Version 2“
+- Liegt jetzt im Hauptordner. Alte App: Branch `speicherstand-2027-01-02`. `v2/` leitet nur noch hierher um. Version erhöhen: `APP_VERSION` (app.js), `CACHE` (sw.js), `?v=` (index.html).
+- Geplante Aufgaben nutzen im App-Tab `mailUebernehmen`, `S.d`, `ST.d`, `laden`, `api`, `bestandListe`. Diese Namen nicht ändern.
+- `einkauf.js`: Einkauf als Dashboard, Startseite mit „Zu erledigen“, Handy-Menü „Mehr“.
+- `zahlen.js`: Jede Zahl ist antippbar. `postenDialog(titel, summe, zeilen, kopf)` = Liste in einem Fenster, `kennzahl(was, V, zeitraum)` = Kennzahl einer Verkaufsliste
+  (Attribut `data-kz` + `kzVerbinden`), `euerPosten`, `topfPosten`, `einkaufPosten`. Neue Kennzahlen immer so anbinden. Dort auch die Zurück-Taste (`verlaufMerken`, popstate).
+- Bestand in Ebenen (`inventar.js`): Kategorie → Gruppen (`INV_GRUPPEN`: Pokémon/Set/Sprache/Art) → Einträge; „Alle Einträge“ bzw. „Alles auf einmal“ zeigt die Liste direkt. `invPokemon(name)` fasst „Mega-Glurak X ex“ und „Glurak VMAX“ zusammen.
 - **Wohin ging die Ware?** `W:<Beleg-Nr>` im Steuer-Speicher: b = Bestand, d = direkt an den Kunden (Dropshipping), p = privat. Ohne Eintrag: „Direktversand“ im Namen → d, sonst b.
   d zählt als Ausgabe, aber nicht zum Bestand, und wird einem Verkauf zugeordnet. p zählt weder als Ausgabe noch zum Bestand (Artikel in der Tabelle: Status „Privat“, Notiz „privater Einkauf“).
-  Version 1 kennt `W:` nicht und zeigt Direkt-Ware weiter im Bestand und private Einkäufe weiter als Ausgabe.
+
+## Rechnungen (seit v32) – `rechnung.js`
+- Lukas will für JEDEN Verkauf eine fortlaufende Rechnung, jederzeit ladbar (PDF gesamt oder ZIP). Nummern `RE-<Jahr>-0001`, automatisch beim Laden der App für Verkäufe ab 01.01.2027 (`rechnungenVergeben`, `cfg:reauto=an`).
+  Ältere Verkäufe nur auf Knopfdruck. eBay-Zweitkonto erst, wenn Lukas „gewerblich“ tippt (`RG:<Verkauf-ID>`).
+- Speicher (Reiter „Steuer“): `RL:<JJJJ-MM>-<n>` Nummernliste · `R:<Nr>` festgeschriebene Rechnung (ab erstem Laden) · `RB:<Nr>` bezahlt am · `RA:<Verkauf-ID>` Anschrift · `cfg:firma` eigene Angaben.
+  Diese Schlüssel NIE von Hand ändern oder löschen. Korrektur nur über Stornorechnung in der App.
+- Über 250 € ist die Anschrift des Käufers nötig, bei unklarer Steuerart ist das Laden gesperrt. Eigene Rechnungen (ohne eBay/Cardmarket) zählen ab Bezahlung als Verkauf (`reVerkaeufe`, ID `RE:<Nr>`).
+- Das Repo ist öffentlich: Name, Anschrift, Steuernummer von Lukas nur in seiner Tabelle, nie im Code.
 
 ## App für andere Nutzer (seit 06.12.2026)
 - Wer die App ohne Zugang öffnet, sieht einen 4-Schritte-Assistenten (`einrichtungZeigen` in app.js):

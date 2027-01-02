@@ -59,7 +59,7 @@ function steuerAufgaben() {
     neu('einmal', 'e-2025', 'Steuererklärung 2025 abgeben', 'Die normale Frist war der 31.07.2026. Schon abgegeben? Dann abhaken.', new Date(j, 0, 31), "S.steuerJahr=2025;geheZu('steuer')");
   }
   neu('woche', wk + '-belege', 'Ausgaben mit Beleg erfassen', 'Rechnung fotografieren oder als PDF anhängen.', null, "geheZu('ausgaben')");
-  neu('woche', wk + '-mails', 'Einkäufe aus Mails zuordnen', 'Geschäftlich oder privat antippen (Startseite).', null, "geheZu('start')");
+  neu('woche', wk + '-mails', 'Einkäufe aus Mails zuordnen', 'Bestand, direkt an Kunden oder privat antippen.', null, "einkaufZeigen('mail')");
   neu('woche', wk + '-ek', 'Fehlende Einkaufspreise eintragen', 'Ohne Einkaufspreis keine Differenzbesteuerung.', null, "filterSetzen('ekfehlt')");
   neu('monat', mk + '-konto', 'Konto mit der App abgleichen · ' + mName, 'Jede geschäftliche Zahlung auf dem Konto muss in der App stehen.');
   neu('monat', mk + '-rechn', 'Rechnungen von eBay und Cardmarket sichern · ' + mName, 'PDF herunterladen und ablegen. Ohne Rechnung keine Vorsteuer.');
@@ -116,7 +116,7 @@ function tabUeberblick() {
   const auf = steuerAufgaben().filter(a => !a.ok && a.frist && fristText(a.frist)[0] <= 45).sort((a, b) => a.frist - b.frist);
   const zu = [
     [jwOffen.length, 'Pakete: 2026 oder 2027 verschickt?', "steuerTab('jahreswechsel')"], [unklar, 'Verkäufe ohne Steuerart', "geheZu('topf')"],
-    [ohneArt, 'Einkäufe ohne Steuerart', "geheZu('topf')"], [mails, 'Einkäufe aus Mails zuordnen', "geheZu('start')"], [ohneBeleg, 'Buchungen ohne Beleg ' + j, "geheZu('ausgaben')"]
+    [ohneArt, 'Einkäufe ohne Steuerart', "geheZu('topf')"], [mails, 'Einkäufe aus Mails zuordnen', "einkaufZeigen('mail')"], [ohneBeleg, 'Buchungen ohne Beleg ' + j, "geheZu('ausgaben')"]
   ].filter(x => x[0]);
   return `${an ? `<div class="hero klickbar" style="padding:18px 20px" onclick="geheZu('topf')">
       <div class="label">${t.offen >= 0 ? 'Jetzt noch weglegen' : 'Zu viel weggelegt'} · ${j} ›</div><div class="gross" style="font-size:34px">${eur(Math.abs(t.offen))}</div>
